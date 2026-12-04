@@ -1,0 +1,18 @@
+{
+  "name": "Thali AI — Indian calorie tracker",
+  "short_name": "Thali AI",
+  "description": "Photograph any Indian meal and get calories and macros in seconds, with portions in katori and roti.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAEFE3",
+  "theme_color": "#D97A2B",
+  "icons": [
+    {
+      "src": "/thali-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

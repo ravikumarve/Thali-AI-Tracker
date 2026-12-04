@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Thali AI">
+  <defs>
+    <linearGradient id="clay" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E9A15F"/>
+      <stop offset="100%" stop-color="#C4623C"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="21" fill="url(#clay)"/>
+  <circle cx="32" cy="33" r="16.5" fill="none" stroke="#FFF8EC" stroke-opacity="0.9" stroke-width="3.2"/>
+  <circle cx="32" cy="33" r="9.5" fill="#FFF8EC" fill-opacity="0.82"/>
+  <circle cx="28.4" cy="30.2" r="2.5" fill="#C4623C"/>
+  <circle cx="35.2" cy="32.4" r="2.1" fill="#E2B052"/>
+  <circle cx="30.4" cy="36.8" r="1.8" fill="#6FA37D"/>
+</svg>

@@ -1,0 +1,500 @@
+# Thali AI
+
+**AI calorie tracking for Indian food.** Photograph a thali and get calories and
+macros per dish, measured in katori, roti, ladle and plate — with Indian
+diets, Hinglish input and INR pricing.
+
+This repository currently contains **Phases 1 to 3** of the seven-phase build.
+
+---
+
+## What this build is (and the stack adaptation)
+
+The product brief targets React Native + Expo + Supabase. This environment runs
+a web app (Vite + React 19 + Convex), so Phase 1 is delivered as a
+**mobile-first web implementation** of the same product:
+
+| Brief | Implemented here | Why |
+| --- | --- | --- |
+| React Native + Expo Router | React 19 + Vite + React Router 7 | The runtime serves a web bundle; no native build step |
+| Supabase Auth/Postgres/RLS | Convex Auth + Convex DB + function-level access control | Convex is the managed backend in this environment |
+| Supabase Edge Function (`analyze-meal`) | Convex action in `src/convex/analyzeMeal.ts` | Same guarantee: the Gemini key lives server-side only |
+| RevenueCat SDK | RevenueCat integration + server entitlement mirror (Phase 6) | Play Store billing needs the native shell |
+| Native app build | Capacitor in Phase 7: Android AAB first, iOS later | Capacitor wraps the same web bundle, so there is no separate native codebase |
+
+Everything product-facing — flows, data model, AI pipeline, India-specific
+rules, Claymorphism design — carries over. Phases 3–7 build on this foundation.
+
+**Claymorphism theme:** plush rounded surfaces (`.clay`, `.clay-lg`,
+`.clay-inset`, `.clay-pill`, `.clay-press`), matte peach and saffron pigments,
+one soft shadow per card (cheaper on low-end Android), warm peach-cream light
+and deep cocoa dark modes, display type in Baloo 2 and body in Nunito Sans. All
+tokens live in `src/index.css`.
+
+---
+
+## Phase 1 — foundation (delivered)
+
+- **Claymorphism design system** — peach and saffron palettes for light and
+  dark, clay surfaces, press feedback, brand utilities, typography tokens.
+- **Marketing landing page** — hero with live-looking thali result, India-specific
+  features, diet filters, INR pricing (monthly/yearly + 3-day trial), FAQ,
+  compliance disclaimer. Logged-in visitors see “Open app”.
+- **Auth** — email OTP sign-in (`/auth`), guest sign-in for testing, Claymorphism
+  form, loading and error states, same-origin `returnTo` handling.
+- **Navigation shell** — desktop rail, mobile header, mobile bottom nav, theme
+  toggle, route-level auth guards via `RequireAuth`.
+- **App screens** — Today (plan + date strip + empty meals + roadmap), Scan
+  (pipeline preview + camera rationale), Progress (weight/streak/chart empty
+  states), Settings (profile name, theme, photo-retention opt-in, DPDP consent
+  record, roadmap). Later-phase actions are labelled, not fake.
+- **Backend schema** — all ten product tables with indices and typed validators:
+  `profiles`, `goals`, `meals`, `meal_items`, `food_reference`, `favorites`,
+  `weight_logs`, `scans_usage`, `scan_cache`, `subscriptions_cache`.
+- **Access control** — Convex equivalent of RLS: no function accepts a
+  `userId`; every read/write resolves the session user and asserts ownership
+  (`src/convex/lib/access.ts`).
+- **Profile provisioning** — idempotent profile creation, display-name update,
+  preference update, versioned DPDP consent recording.
+
+## Phase 2 — onboarding, plan and dashboard (delivered)
+
+- **Goal-shaped onboarding** (`/onboarding`) — goal, sex and age, height and
+  weight (metric default, imperial toggle), target weight (weight loss only),
+  activity level, diet type, pace, and the plan reveal. The flow is 8 steps for
+  weight loss, 7 when building muscle and 6 for maintenance; the header total is
+  fixed from the first answer. Progress bar, back button and one save per step.
+- **Body sanity guard** — weight must sit between 35 and 300 kg, height between
+  120 and 230 cm, and BMI between 15 and 60. Anything outside gets “That looks
+  unusual. Did you enter it in the right unit?” with a one-tap unit switch. BMI
+  15–17 and 45–60 need an explicit “Yes, that’s right” before continuing.
+- **Units** — everything is stored in metric (kg, cm). Imperial only changes the
+  fields you see, and switching back returns exactly the values already entered.
+- **Resume** — every step writes to `profiles` with `onboarding_step`; reopening
+  the wizard returns to the last saved step and rehydrates answers.
+- **Calorie engine** (`src/lib/nutrition.ts`) — pure Mifflin–St Jeor BMR ×
+  activity multiplier × goal adjustment. Protein defaults of 1.0 g/kg for
+  maintenance, 1.6 g/kg when building muscle and 1.2 g/kg for weight loss, with
+  diet-specific plant-protein guidance in the plan note. Fat is 25% of calories,
+  carbs fill the remainder, and fibre sits at 14 g per 1,000 kcal.
+- **Safety guardrails** — 18+ requirement, 1,200 kcal floor for women and
+  1,500 for men (also for unspecified sex), a 0.75 kg/week loss cap, and target
+  BMI below 18.5 rejected. The plan screen tells the user when the floor was
+  applied, and every screen uses encouraging language.
+- **Build muscle** — no target-weight step; pace is “Lean gain” (0.25 kg/week,
+  about +275 kcal, default) or “Faster” (0.4 kg/week, about +440 kcal, the
+  maximum). Protein stays at 1.6 g/kg and a target weight is optional in
+  Settings only.
+- **Session-scoped persistence** — `goals.save` recomputes server-side from raw
+  inputs, stores a versioned goal row, deactivates the previous active plan and
+  marks onboarding complete. `goals.recalculate` powers Settings edits. No
+  mutation accepts a `userId`.
+- **App gate** — `RequireOnboarding` redirects incomplete accounts to
+  `/onboarding` before Today, Scan, Progress or Settings render.
+- **Dashboard wiring** — Today shows the real calorie target, protein/carbs/fat
+  targets, goal, diet, target weight and fibre. Phase 3 filled the ring with
+  real meals.
+- **Settings → Units & diet** — goal, diet, activity, pace, units, target
+  weight and your body (sex, age, height, weight — unit-aware) are editable.
+  Recalculate re-derives the plan from those values, with the same sanity guard
+  enforced server-side in `goals.recalculate`.
+- **Tests** — the calorie engine has unit tests for representative female/male
+  profiles, the calorie floor, maintenance, muscle gain, the per-goal protein
+  defaults, under-18 blocking, unsafe target BMI, wrong-direction targets,
+  missing targets and the pace cap (`bun test`).
+
+## Phase 3 — scan, AI pipeline and result screen (delivered)
+
+- **Capture** (`/scan`) — `input type=file accept=image/* capture=environment`
+  for the camera, a gallery fallback, cooking-context chips (home-cooked,
+  restaurant, street food) and today's remaining free scans.
+- **On-device prep** (`src/lib/image.ts`) — longest side 1024 px, JPEG quality
+  0.8, canvas re-encode (which drops EXIF, including GPS), then SHA-256 of the
+  compressed bytes. Nothing uploads until the user taps Analyze.
+- **`analyze-meal`** (`src/convex/analyzeMeal.ts`) — a Convex action that:
+  - derives the user from the session and the diet type from the profile (there
+    is no `userId` argument),
+  - calls Gemini with the verbatim Indian-dietitian system instruction, the
+    cooking context and a diet-specific restriction, 25 s timeout, exactly one
+    retry on timeout or 5xx, `responseMimeType: application/json`,
+  - validates the reply with zod, clamps items (5–2,000 kcal, 1–2,000 g,
+    confidence 0–1), drops nameless rows and caps a plate at 20 dishes,
+  - retries malformed JSON once internally, then returns a retry-able typed
+    error instead of crashing,
+  - treats any text inside the photo as data (the instruction to ignore it is in
+    the prompt; strings are sanitised before they reach the UI or database),
+  - keeps the image in memory and stores it only when photo retention is on.
+- **Free quota** (`src/lib/quota.ts`) — three *successful* scans per IST day.
+  Failed, cached and needs-clarification results never consume quota; Pro
+  bypasses it. `scans_usage` logs status, model, tokens, latency and an
+  estimated USD cost per scan. The day boundary is fixed at UTC+05:30 and
+  resets at midnight IST.
+- **Cache** — `scan_cache` is keyed on `image hash : diet : context`, so the same
+  photo re-analysed for the same diet is free and instant.
+- **Reference checks** (`src/lib/reference-check.ts`) — matches an item name
+  against `food_reference` names and Hinglish aliases (exact, then contained
+  alias) and flags anything more than 35% away from the row's range midpoint or
+  per-100g expectation. **The table ships empty** and the mechanism is inert
+  until Phase 4 imports cited data; `scripts/import-reference.ts` validates that
+  CSV and refuses any row without a `source`.
+- **`MOCK_AI`** — set to `true` and the action returns a realistic fixed thali
+  (through the same parse → clamp → reference pipeline) without calling Gemini;
+  quota, caching and saving still behave normally. It is off on the dev
+  deployment, which now uses the real key.
+- **Result screen** (`src/components/scan/scan-result.tsx`) — per-dish cards with
+  portion steppers in the native unit (0.5 katori, whole roti), macros that
+  scale with the portion, High/Medium/Check confidence labels, reference notes,
+  Fix-it chips (Less oil, Extra ghee, Bigger katori, Smaller katori), Add curd,
+  Add item, Remove item, and per-item value editing. All chip maths lives in one
+  documented file: `src/lib/meal-adjustments.ts`.
+- **Saving** — meal type selector, then `meals.save`. Totals are recomputed on
+  the server, the date key is IST, and `client_id` makes retries idempotent.
+- **Daily log** — Today reads `meals.forToday`: the ring, macro bars, per-meal
+  cards and item list are real, each meal can be deleted, and the empty state
+  invites a scan.
+- **Offline** — one scan can be parked in `localStorage` (`src/lib/scan-queue.ts`)
+  and retried from the scan screen or automatically when the browser comes back
+  online.
+- **Rate limit** — 30 analyses per rolling hour on top of the daily quota (also
+  applies to Pro), logged from `scans_usage`.
+- **Tests** — 129 unit tests across eleven files: nutrition (including the new
+  body sanity band and lean-gain numbers), unit round trips, goal-shaped step
+  lists, the diet keyword filter, scan parsing/clamping, portion and chip maths,
+  quota/IST boundaries and the hourly guard, global AI budget and env pricing,
+  admin access rules, reference checks, and the Gemini client with fetch fully
+  mocked (success, 5xx/429 fallback, 4xx no-retry, timeout, empty reply,
+  truncation retry, two-parts error, missing key).
+
+### Scan hardening — abuse, spend and reliability
+
+- **Guests can’t scan.** AI scans require an email account (`users.isAnonymous`
+  is false and an email exists). Guests keep onboarding, the plan, Today and
+  Settings, and see an “Add your email” card on `/scan` plus an entry in
+  Settings. One anonymous account can be created per browser profile for free,
+  so leaving scans open to guests would mean unlimited model spend; the check
+  runs on the server (`status: "account_required"`), not just in the UI.
+- **Global daily ceiling.** `GLOBAL_DAILY_SCAN_CAP` (default **200**) bounds
+  model calls for the whole deployment, counted per IST day from `scans_usage`.
+  When it is reached the action returns `status: "budget_reached"` with a
+  friendly message and manual logging is unaffected. `0` switches AI scanning
+  off entirely — useful in an emergency. Per-user limits are unchanged.
+- **Fallback model.** `GEMINI_FALLBACK_MODEL`, when set, gets exactly one retry
+  after a timeout, 429 or 5xx from the primary. Without it the same model is
+  retried once, as before. `scans_usage.model` records the model that actually
+  served the scan and `scans_usage.used_fallback` marks fallback use.
+- **Truncation.** A reply that ends on the token ceiling (`finishReason:
+  MAX_TOKENS`) is retried once with a 16,384-token budget; if it is still cut
+  off the user gets a `TRUNCATED` error asking them to scan the plate in two
+  parts instead of a silent half-thali.
+- **Real cost.** Each scan stores prompt tokens, output tokens and the serving
+  model, and the cost comes from `PRICE_IN_PER_M` / `PRICE_OUT_PER_M` rather
+  than hardcoded numbers. Character-based estimates are only a fallback when the
+  provider reports no usage.
+- **Admin view.** `/admin` shows the global budget, cost per scan, cost per day
+  for the last 7 days, and the most recent scans (model, status, tokens, cost,
+  latency — no user identities). Access is server-side: `users.role === "admin"`
+  or an email in `ADMIN_EMAILS`. With neither, nobody is an admin and the page
+  says so.
+
+### Account flow, units and diet (hardening session)
+
+- **Email first.** Production `/auth` offers email-code sign-in only; the guest
+  button appears only with `VITE_ALLOW_GUEST=true` and is labelled as dev. New
+  accounts go sign-in → onboarding → Today (`RequireOnboarding` enforces it).
+- **Metric by default.** `profiles.unit_system` defaults to `metric`. Onboarding
+  and Settings read it, show the unit in every field label and convert only for
+  display: switching metric → imperial → metric returns the same stored values
+  (`src/lib/units.ts`).
+- **Sanity guard everywhere.** 35–300 kg, 120–230 cm, BMI 15–60, enforced in
+  onboarding, in `goals.recalculate` and in `calculatePlan`. Hard blocks show the
+  unit question plus a one-tap unit switch; BMI 15–17 and 45–60 are a soft
+  confirm. A rejected 34 kg / 170 cm profile never reaches a plan.
+- **Build muscle** — 7-step flow with no target weight, lean gain by default
+  (0.25 kg/week, +275 kcal) and a capped faster option (0.4 kg/week, +440 kcal),
+  protein 1.6 g/kg. The 0.5 kg/week gain option is gone; Settings still accepts
+  an optional target.
+- **Diet post-filter** (`src/lib/diet-filter.ts`) — after the model replies, item
+  names and local names are checked against keyword lists for vegetarian, vegan,
+  Jain and eggetarian accounts (meat, fish, egg, dairy and Jain root vegetables).
+  A match shows “This looks non-vegetarian, keep or remove?” with Keep/Remove.
+  The prompt still asks the model to respect the diet, but nothing claims a diet
+  is “enforced”: landing, auth and onboarding copy now say items are *flagged*.
+- **Consent gate** — the scan action returns `status: "consent_required"` until
+  `profiles.consent_version` matches `CONSENT_VERSION` (`src/lib/consent.ts`,
+  now `2026-10-dpdp-v2`). The notice names Google Gemini as the third-party AI
+  processor and says photos are deleted after analysis unless retention is on.
+  The scan screen shows the notice with an “I understand & agree” button, and
+  Settings re-asks accounts that agreed to the older text.
+
+### Not yet
+
+Manual/text/voice logging and the real food seed with cited values (Phase 4),
+charts/notifications (Phase 5), RevenueCat/free-limit paywall (Phase 6), account
+deletion + export + Capacitor builds (Phase 7). Reference checks stay inert
+until Phase 4 imports real data, and the free-scan limit currently ends in a
+friendly message rather than a paywall, by design.
+
+### Google sign-in note
+
+Convex Auth is configured for **email OTP** and **anonymous guest** sign-in —
+both work now. Google OAuth requires a Google Cloud OAuth client plus
+`AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` on the Convex deployment and a provider
+added to `src/convex/auth.ts`. Once those credentials exist, the button can be
+wired in; no fake/disabled provider is shipped here.
+
+---
+
+## Run it
+
+Dependencies are already installed and the Convex dev deployment is connected
+through the Freebuff integration.
+
+```bash
+bun install                 # only if node_modules is missing
+bun convex dev --once       # regenerate Convex types after schema/function edits
+bun test                    # 129 unit tests (engine, units, diet, scan, quota, admin, Gemini)
+bun tsc -b --noEmit         # typecheck the frontend + Convex functions
+```
+
+### Scan environment (Convex deployment only)
+
+The Gemini key must never be a `VITE_` variable — it lives in the Convex
+deployment environment and is read inside the action only.
+
+```bash
+bunx convex env set GEMINI_API_KEY <your-key>      # real scans
+bunx convex env set GEMINI_MODEL gemini-3-flash-preview  # optional; this is the default
+bunx convex env set GEMINI_FALLBACK_MODEL gemini-3.1-flash-lite  # optional second try
+bunx convex env set GLOBAL_DAILY_SCAN_CAP 200       # optional; 200 by default, 0 = off
+bunx convex env set PRICE_IN_PER_M 0.30             # USD per 1M prompt tokens
+bunx convex env set PRICE_OUT_PER_M 2.50            # USD per 1M output tokens
+bunx convex env set ADMIN_EMAILS founder@thali.ai    # comma separated; /admin access
+bunx convex env set MOCK_AI true                    # demo thali, no API call
+bunx convex env remove MOCK_AI                      # turn the mock off again
+```
+
+`PRICE_*` and `GLOBAL_DAILY_SCAN_CAP` have documented defaults, so they are only
+needed when the real prices differ or you want a tighter budget. `/admin` is
+empty for everyone until `ADMIN_EMAILS` is set (or one user row gets
+`role: "admin"`).
+
+`GLOBAL_DAILY_SCAN_CAP=0` is the fastest way to stop AI spend without a
+deploy: scanning pauses, manual logging keeps working.
+
+`GEMINI_API_KEY` is set on the dev deployment and `MOCK_AI` is off, so scans hit
+the real model. The default model is `gemini-3-flash-preview`: `gemini-2.5-flash`
+is retired for new keys (404), and the newest flash models returned 503 for image
+input on this key. Requests disable thinking tokens and allow 8,192 output
+tokens, because a 12-dish thali needs ~1,700 tokens and used to truncate at
+2,048. Override with `GEMINI_MODEL` when Google's lineup changes. App-level
+variables (`VITE_CONVEX_URL`, `CONVEX_DEPLOYMENT`, `CONVEX_SITE_URL`) stay in the
+host-managed `.env`.
+
+### Helper scripts
+
+```bash
+# Validate a reference CSV before import (rejects any row without a source)
+bun scripts/import-reference.ts path/to/reference.csv
+
+# Score the vision pipeline against labelled photos (calls Gemini, no Convex)
+GEMINI_API_KEY=... bun scripts/eval-scan.ts --dir photos --csv truth.csv
+bun scripts/eval-scan.ts --dir photos --csv truth.csv --mock   # pipeline smoke test
+```
+
+`truth.csv` takes `filename,true_kcal` and an optional `true_dishes` column with
+`|`-separated dish names:
+
+```csv
+filename,true_kcal,true_dishes
+thali-01.jpg,880,roti|dal|paneer|rice
+```
+
+The script reuses the production prompt, parser and diet filter (bypassing
+Convex, auth, quota, consent and cache), prints per-photo calories, error %,
+item count and dish hits, then the mean absolute error % and the dish-name hit
+rate across labelled dishes.
+
+The dev server, HMR and Convex dev process are managed by the platform — do not
+start or restart them from a terminal. Open the preview and navigate:
+
+- `/` — landing page
+- `/auth` — email code sign-in (guest only with `VITE_ALLOW_GUEST=true`)
+- `/onboarding` — plan wizard, 6–8 steps depending on your goal
+- `/today`, `/scan`, `/progress`, `/settings` — protected app shell
+- `/admin` — scan usage, global budget and cost (admins only)
+- `/dashboard` — redirects to `/today` for compatibility
+
+Email codes are delivered by the platform's email integration; the code lives
+for 15 minutes. New accounts go sign-in → onboarding → Today.
+
+Guest sign-in is off by default. Set `VITE_ALLOW_GUEST=true` in the app's
+environment (not Convex) to show a “Continue as guest (dev)” button; guests get
+manual logging but never AI scans.
+
+---
+
+## Verify Phases 1–3
+
+1. Landing page: toggle light/dark; check pricing, the “Coming soon” labels on
+   Pro, voice, 30-day charts and the 300+ dish catalogue, and the FAQ.
+2. `/auth` shows email-code sign-in only. With `VITE_ALLOW_GUEST=true` the dev
+   guest button appears; signing in as a guest lands on `/onboarding`, and
+   `/scan` shows the “Add your email” card instead of a camera.
+3. Complete onboarding with: lose weight, female, 30, 165 cm, 68 kg, target 60,
+   moderately active, vegetarian, steady. The plan should show **1,620 kcal**,
+   129 g protein, 175 g carbs, 45 g fat and a 550 kcal deficit.
+4. Refresh halfway through: answers and the current step persist. The back
+   button saves the step you are leaving.
+5. Try age 17 → friendly 18+ message, Continue disabled, no plan created.
+6. Try a target of 46 kg at 165 cm → gentle BMI warning, no plan.
+7. Enter 34 kg at 170 cm → “That looks unusual. Did you enter it in the right
+   unit?” with a one-tap unit switch; Continue stays disabled. 50 kg at 170 cm
+   shows a softer warning that needs “Yes, that’s right”.
+8. Switch metric → imperial → metric on the body step: the same kg/cm values
+   come back, and the labels read lb/ft in between.
+9. Pick “Build muscle”: the flow drops the target-weight step (7 steps), pace
+   offers Lean gain (default) and Faster, and the plan shows ~2,250 kcal and
+   120 g protein for a 34-year-old man at 170 cm, 75 kg, mostly sitting.
+10. Settings → Units & diet → edit age/sex/height/weight (in either unit) and
+    Recalculate: the plan updates, and 34 kg is rejected server-side.
+11. Finish onboarding → Today shows the real targets with 0 eaten. Open
+    Settings → Units & diet → switch diet to vegan and recalculate: protein and
+    calories update (a toast confirms) and Today reflects the new plan.
+12. Settings → change display name → refresh: the greeting and avatar update.
+13. Access control: `goals.active` takes no arguments (sending `userId` is
+    rejected), and signed-out `goals.save` returns `UNAUTHENTICATED`. There is no
+    API surface for reading another account’s goals.
+14. Open `/scan` before consent → the DPDP notice names Google Gemini and photo
+    deletion; nothing can be uploaded until “I understand & agree” is tapped.
+    The server returns `consent_required` if the UI is bypassed.
+15. Scan a photo on `/scan` → loading steps → result with five dishes, katori and
+    roti portions and High/Medium confidence labels. Try each Fix-it chip on a
+    selected dish: calories and macros move together.
+16. Switch the diet to vegan and scan a thali containing paneer → the dish carries
+    ““paneer” — This looks non-vegetarian, keep or remove?” with Keep/Remove
+    buttons, and the item can be kept without losing the rest of the plate.
+17. Set the portion of “Roti” from 2 to 3 → its calories, grams and macros scale,
+    and the plate total updates live. Add curd, remove an item, edit a kcal value.
+18. Choose lunch, save → you land on `/today` with the ring and macro bars filled,
+    the meal listed with its dishes, and a delete button that works.
+19. Scan the *same* photo again → the result is marked “Cached · no scan used” and
+    the remaining counter does not move.
+20. Burn the quota (three new photos) → the fourth shows the friendly limit
+    message with the IST reset, and no paywall.
+21. Take a photo of something that isn’t food, or a dark frame (with a real
+    Gemini key) → “Let’s try that again”, and the counter does not move.
+22. Turn off Wi-Fi, scan, then reconnect → the photo is queued on the device and
+    “Retry upload” completes the scan.
+
+---
+
+## Data model & access control
+
+Schema: `src/convex/schema.ts`. Ten tables, every user-owned row carries
+`userId: Id<"users">`.
+
+```text
+profiles            one per user: onboarding answers, pace, saved step, diet, units
+goals               versioned plan snapshots (calories, macros, BMR, adjustment, pace)
+meals               denormalised totals, date_key, client_id (offline queue)
+meal_items          per-dish macros, portion units, confidence, flagged
+food_reference      global Indian food DB (per-100g, aliases, reference ranges)
+favorites           saved multi-item thalis (snapshot items)
+weight_logs         one row per weigh-in, date_key
+scans_usage         one row per AI scan: status, tokens, cost, latency
+scan_cache          image-hash cache keyed by hash+diet+context
+subscriptions_cache RevenueCat entitlement mirror for server-side gating
+```
+
+**Convex has no Postgres RLS, so RLS is replaced with function-level rules:**
+
+1. `requireUserId(ctx)` resolves the caller with `getAuthUserId` — functions
+   never accept a `userId` argument.
+2. Reads always use an index scoped to `userId` (`by_userId`, `by_user_date`, …).
+3. Mutations load the row, then `assertOwnedBy` checks `doc.userId === session`.
+4. `food_reference` is read-only global data; writes belong to trusted seeds.
+5. `hasActivePro(ctx, userId)` gates paid limits server-side in Phase 6.
+
+`profiles.ensure` is idempotent and is called once per authenticated app load,
+so a profile always exists before onboarding writes to it.
+
+Onboarding writes partial answers with `profiles.saveOnboardingStep` (never a
+`userId` argument). The final plan call, `goals.save`, recomputes the numbers
+server-side rather than trusting a client-supplied calorie target, and
+`goals.active`/`goals.recalculate` are likewise session-scoped.
+
+---
+
+## Project map
+
+```text
+src/
+  convex/
+    schema.ts            data model + validators
+    profiles.ts          ensure/step saves/name/preferences/consent
+    goals.ts             active plan, save (final onboarding), recalculate
+    analyzeMeal.ts       analyze-meal action + today's quota query
+    scanData.ts          internal queries/mutations for quota, cache, usage, refs
+    meals.ts             forToday / save / remove (session-scoped)
+    lib/access.ts        auth + ownership helpers (RLS equivalent)
+    lib/gemini.ts        Gemini client: prompt, timeout, retry, JSON mode
+  lib/
+    nutrition.ts         pure Mifflin–St Jeor + macro + safety engine
+    scan.ts              scan contract, zod parsing, clamping, confidence
+    meal-adjustments.ts  portion steps, scaling and every Fix-it chip
+    quota.ts             IST day key, free-scan quota, cache keys
+    reference-check.ts   name/alias matching + 35% deviation flag
+    image.ts             compress to 1024 px, strip EXIF, SHA-256
+    scan-queue.ts        one-slot offline queue for photos
+    meals.ts             meal slots, IST default slot, date labels
+    onboarding.ts        step options, conversions, resume logic
+    *.test.ts            129 unit tests across eleven files
+  components/
+    brand-mark.tsx       clay thali logo
+    theme-toggle.tsx     light/dark
+    app/app-shell.tsx    rail, mobile nav, header
+    app/page-header.tsx  page headings + phase chips
+    onboarding/          choice cards + plan reveal
+    scan/scan-result.tsx editable result: items, steppers, chips, save
+    require-onboarding.tsx  onboarding gate
+    ui/                  shadcn primitives, restyled for clay
+  pages/
+    Landing.tsx          marketing page
+    Auth.tsx             email OTP + guest
+    Onboarding.tsx       eight-step plan wizard
+    app/Today.tsx        live plan, ring, macro bars, meal list, delete
+    app/Scan.tsx         capture → analyze → result → save
+    app/Progress.tsx     Phase 5 preview
+    app/Settings.tsx     profile, plan editor, privacy, roadmap
+  index.css              clay tokens, palettes, utilities
+scripts/
+  import-reference.ts    validates a food CSV; every row needs a source
+  eval-scan.ts           per-photo + mean absolute error % against labels
+```
+
+Secrets are never placed behind `VITE_` names. `GEMINI_API_KEY`, `GEMINI_MODEL`,
+`GEMINI_FALLBACK_MODEL`, `GLOBAL_DAILY_SCAN_CAP`, `PRICE_IN_PER_M`,
+`PRICE_OUT_PER_M`, `ADMIN_EMAILS` and `MOCK_AI` are Convex deployment variables
+(see “Scan environment” above);
+app-level values stay in the host-managed `.env`.
+
+---
+
+## Phase roadmap
+
+| Phase | Scope | State |
+| --- | --- | --- |
+| 1 | Scaffold, clay theme, navigation, schema + access rules, auth | **Shipped** |
+| 2 | 8-screen onboarding, Mifflin–St Jeor plan, macro split, home dashboard | **Shipped** |
+| 3 | Camera scan, `analyze-meal` action, Gemini vision, quota/cache, result screen, meal log | **Shipped** |
+| 4 | Manual/text logging, 300+ Indian food seed, Hinglish parser, favourites | Next |
+| 5 | Weight log, 7/30-day charts, streaks, notifications | Planned |
+| 6 | RevenueCat paywall, free-scan limits, analytics | Planned |
+| 7 | Settings completion, export, delete account, Capacitor Android AAB (iOS later), store checklist | Planned |
+
+Each phase stops for review before the next one starts.
+
+---
+
+*Thali AI provides nutrition estimates for general wellness only. It is not
+medical advice, diagnosis or treatment.*
