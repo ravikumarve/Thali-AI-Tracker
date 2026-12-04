@@ -1,10 +1,10 @@
 /**
  * Thali AI — reference checks against the Indian food table.
  *
- * `food_reference` ships empty in Phase 3: this is the mechanism, ready for
- * real, cited data imported in Phase 4 via scripts/import-reference.ts. No
- * values are invented here — if a dish does not match a reference row, the
- * estimate is left untouched and no flag is raised.
+ * `food_reference` ships empty in Phase 3; Phase 4 fills it with the
+ * hand-written, rounded catalogue in food-seed.ts (estimates, not extracts from
+ * IFCT/USDA). Nothing here invents a value: if a dish does not match a
+ * reference row, the estimate is left untouched and no flag is raised.
  *
  * Match: normalised exact match on name or alias first, then a contained
  * alias ("dal tadka" ↔ "dal"). Compare: the estimate per portion against the

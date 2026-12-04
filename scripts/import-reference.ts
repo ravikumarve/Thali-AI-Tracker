@@ -1,13 +1,13 @@
 /**
- * food_reference importer — Phase 3 placeholder.
+ * food_reference CSV validator — companion to the Phase 4 seed.
  *
- * Thali AI does not ship invented nutrition numbers. This script validates a
- * CSV before anything is written, and every row must carry a `source` (the
- * document you took the values from). With no valid data the table stays
- * empty and reference checks simply never fire.
+ * The catalogue that ships with the app lives in `src/lib/food-seed.ts` and is
+ * written to Convex by the `foods:seed` internal mutation (see README). This
+ * script is the outside data path: it validates a CSV and refuses every row
+ * that has no citable `source`, so an import can never quietly invent values.
  *
- * Phase 4 adds the ingest mutation that writes these rows; until then this
- * runs in validation mode and prints what would be imported.
+ * It validates only; print the summary, check the sources, then add the rows
+ * to the seed (or extend the ingest mutation) before running `foods:seed`.
  *
  * Usage:
  *   bun scripts/import-reference.ts path/to/reference.csv
@@ -212,8 +212,9 @@ function main() {
   }
 
   console.log(
-    "\nPhase 3 note: this validates only. The Convex ingest mutation lands in Phase 4," +
-      "\nso food_reference stays empty and the AI pipeline runs without reference flags.",
+    "\nValidated only — nothing was written. Every row needs a citable source." +
+      "\nThe shipped catalogue lives in src/lib/food-seed.ts and is imported with:" +
+      "\n  bunx convex run foods:seed",
   );
 }
 

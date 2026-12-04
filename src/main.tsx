@@ -17,6 +17,7 @@ const AuthPage = lazy(() => import("./pages/Auth.tsx"));
 const OnboardingPage = lazy(() => import("./pages/Onboarding.tsx"));
 const TodayPage = lazy(() => import("./pages/app/Today.tsx"));
 const ScanPage = lazy(() => import("./pages/app/Scan.tsx"));
+const LogPage = lazy(() => import("./pages/app/Log.tsx"));
 const ProgressPage = lazy(() => import("./pages/app/Progress.tsx"));
 const SettingsPage = lazy(() => import("./pages/app/Settings.tsx"));
 const AdminPage = lazy(() => import("./pages/Admin.tsx"));
@@ -172,6 +173,19 @@ createRoot(document.getElementById("root")!).render(
                     >
                       <RequireOnboarding>
                         <ScanPage />
+                      </RequireOnboarding>
+                    </RequireAuth>
+                  }
+                />
+                <Route
+                  path="/log"
+                  element={
+                    <RequireAuth
+                      title="Sign in to log a meal"
+                      description="Text, voice and catalogue logging live with your daily diary."
+                    >
+                      <RequireOnboarding>
+                        <LogPage />
                       </RequireOnboarding>
                     </RequireAuth>
                   }

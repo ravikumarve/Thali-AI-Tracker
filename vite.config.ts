@@ -96,6 +96,13 @@ export default defineConfig({
     // Bind to all interfaces so the browser runtime's server-ready event fires.
     host: true,
     port: 5173,
+    // Preview proxies are per-session hostnames, so they are supplied by the
+    // environment rather than committed here. Vite 7 no longer reads
+    // __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS itself.
+    allowedHosts: process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS
+      ?.split(",")
+      .map((allowed) => allowed.trim())
+      .filter(Boolean),
     // Keep HMR on, but disable full-screen error overlay
     hmr: {
       overlay: false,

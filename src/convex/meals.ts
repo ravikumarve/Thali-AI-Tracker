@@ -57,13 +57,20 @@ function sanitizeItem(input: {
   return {
     name: sanitizeText(input.name, 64),
     local_name: sanitizeText(input.local_name, 64) || null,
-    portion_value: Math.round(
-      clampNumber(
-        input.portion_value,
-        SCAN_LIMITS.portionValue.min,
-        SCAN_LIMITS.portionValue.max,
-      ) * 10,
-    ) / 10,
+    // A gram/ml portion is an absolute weight ("200 g dal"), not a count of
+    // katoris, so it gets its own ceiling.
+    portion_value:
+      Math.round(
+        clampNumber(
+          input.portion_value,
+          input.portion_unit === "gram" || input.portion_unit === "ml"
+            ? 1
+            : SCAN_LIMITS.portionValue.min,
+          input.portion_unit === "gram" || input.portion_unit === "ml"
+            ? 2000
+            : SCAN_LIMITS.portionValue.max,
+        ) * 10,
+      ) / 10,
     portion_unit: input.portion_unit,
     grams: Math.round(
       clampNumber(

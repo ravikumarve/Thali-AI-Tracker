@@ -8,6 +8,7 @@ import {
   Camera,
   Home,
   LogOut,
+  PenLine,
   Settings2,
   TrendingUp,
   type LucideIcon,
@@ -21,6 +22,7 @@ type NavItem = { to: string; label: string; icon: LucideIcon };
 const NAV: NavItem[] = [
   { to: "/today", label: "Today", icon: Home },
   { to: "/scan", label: "Scan", icon: Camera },
+  { to: "/log", label: "Log", icon: PenLine },
   { to: "/progress", label: "Progress", icon: TrendingUp },
   { to: "/settings", label: "Settings", icon: Settings2 },
 ];
@@ -35,7 +37,7 @@ const PHASES = [
   "Ship",
 ];
 
-const CURRENT_PHASE = 3;
+const CURRENT_PHASE = 4;
 
 function initials(name?: string | null) {
   if (!name) return "TA";
@@ -51,7 +53,7 @@ export function AppShell({
   active,
   children,
 }: {
-  active: "today" | "scan" | "progress" | "settings";
+  active: "today" | "scan" | "log" | "progress" | "settings";
   children: ReactNode;
 }) {
   const { user, signOut } = useAuth();

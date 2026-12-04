@@ -51,7 +51,9 @@ export function nextPortionValue(
 ): number {
   const step = PORTION_STEP[unit];
   const next = round1(current + step * direction);
-  return clampNumber(next, step, MAX_PORTION);
+  // Grams and millilitres are absolute weights, so 40 is not their ceiling.
+  const max = unit === "gram" || unit === "ml" ? 2000 : MAX_PORTION;
+  return clampNumber(next, step, max);
 }
 
 /**

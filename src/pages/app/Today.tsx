@@ -401,7 +401,7 @@ export default function Today() {
               </Link>
             </Button>
             <Button asChild variant="secondary" className="flex-1">
-              <Link to="/scan">
+              <Link to="/log">
                 <Plus className="size-4" />
                 Log by text
               </Link>
@@ -423,17 +423,12 @@ export default function Today() {
           </div>
           <span className="clay-pill inline-flex items-center gap-1.5 bg-clay-rose px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-clay-cocoa dark:text-foreground">
             <Flame className="size-3.5" />
-            Phases 1–3 done
+            Phases 1–4 done
           </span>
         </div>
 
         <ol className="mt-4 grid gap-3 sm:grid-cols-3">
           {[
-            {
-              phase: 4,
-              title: "Indian food catalogue",
-              body: "300+ dishes, Hinglish text and voice logging, favourites and offline logs.",
-            },
             {
               phase: 5,
               title: "Progress",
@@ -443,6 +438,11 @@ export default function Today() {
               phase: 6,
               title: "Thali Pro",
               body: "RevenueCat billing in INR, unlimited scans and the paywall after onboarding.",
+            },
+            {
+              phase: 7,
+              title: "Ship it",
+              body: "Account export and deletion, Capacitor Android build, store checklist.",
             },
           ].map((item) => (
             <li key={item.phase} className="clay-inset rounded-2xl p-4">

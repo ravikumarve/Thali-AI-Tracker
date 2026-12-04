@@ -4,7 +4,7 @@
 macros per dish, measured in katori, roti, ladle and plate — with Indian
 diets, Hinglish input and INR pricing.
 
-This repository currently contains **Phases 1 to 3** of the seven-phase build.
+This repository currently contains **Phases 1 to 4** of the seven-phase build.
 
 ---
 
@@ -134,9 +134,10 @@ tokens live in `src/index.css`.
 - **Reference checks** (`src/lib/reference-check.ts`) — matches an item name
   against `food_reference` names and Hinglish aliases (exact, then contained
   alias) and flags anything more than 35% away from the row's range midpoint or
-  per-100g expectation. **The table ships empty** and the mechanism is inert
-  until Phase 4 imports cited data; `scripts/import-reference.ts` validates that
-  CSV and refuses any row without a `source`.
+  per-100g expectation. **The table ships empty in Phase 3** and the mechanism
+  is inert until Phase 4 adds the hand-written catalogue (rounded estimates,
+  not extracts from IFCT/USDA); `scripts/import-reference.ts` validates an
+  external CSV and refuses any row without a `source`.
 - **`MOCK_AI`** — set to `true` and the action returns a realistic fixed thali
   (through the same parse → clamp → reference pipeline) without calling Gemini;
   quota, caching and saving still behave normally. It is off on the dev
@@ -226,13 +227,57 @@ tokens live in `src/index.css`.
   The scan screen shows the notice with an “I understand & agree” button, and
   Settings re-asks accounts that agreed to the older text.
 
+## Phase 4 — catalogue, text/voice logging and favourites (delivered)
+
+- **Indian food catalogue** — **303 dishes** in `src/lib/food-seed.ts`,
+  imported into `food_reference` by the idempotent `foods:seed` internal
+  mutation (`bunx convex run foods:seed`). Every row carries per-100 g energy
+  and macros, a default katori/roti/plate portion, Hinglish and regional
+  aliases, a plausible kcal band and a `source` label. Clients cannot write
+  reference data: the only mutation that touches the table is internal.
+- **Honest numbers** — the values are **hand-written, rounded estimates**.
+  They were not extracted from IFCT 2017 (NIN), USDA FoodData Central or any
+  other dataset and have not been verified against them; those sources and
+  ordinary Indian recipe figures only informed the general shape. They are not
+  lab measurements of any one kitchen — oil, portion and recipe variance move
+  real calories a lot — so every row stores that caveat as its `source` and the
+  UI calls them estimates. Reference checks run against these same estimates:
+  a matched dish more than 35% away from its band is flagged "Check", which
+  means "check the number", not "this is authoritative".
+- **Hinglish text logging** (`/log`, `src/lib/text-log.ts`) — one deterministic
+  parser, no AI call. It splits on commas, `aur`, `and`, `+` and newlines,
+  reads digits, fractions (`1/2`) and Hinglish numerals (`ek`, `do`, `dedh`,
+  `dhai`, `sawa`, `aadha`), reads unit words (`katori`, `roti`, `plate`,
+  `glass`, `piece`, …) and matches a dish name or alias (exact first, then the
+  longest contained alias, so "dal makhani" wins over "dal").
+- **No silent losses** — a segment that matches nothing is returned as
+  unmatched and shown in the UI, where the user can add it by hand instead of
+  silently losing food from the diary.
+- **Voice** — the Web Speech API (`en-IN`) fills the same parser and text box,
+  so a sentence spoken once can still be corrected before saving. Browsers
+  without speech input fall back to typing with no error state.
+- **Manual quick add** — dish name + calories for anything the catalogue does
+  not know; stored with source `manual` and editable portion maths.
+- **Favourites** (`src/convex/favorites.ts`) — save the current plate as a
+  named thali (“Sunday lunch”); `favorites.log` writes the meal and bumps its
+  use count in one mutation. Saving the same name replaces the snapshot rather
+  than piling up near-duplicates. Remove is ownership-checked.
+- **Diet flags carry over** — text and catalogue plates run through the same
+  vegetarian/vegan/Jain/eggetarian keyword post-filter as scans, showing the
+  matched word instead of silently deleting a dish.
+- **Free and unlimited** — text, voice, manual and favourite logging never call
+  Gemini and never touch the scan quota or the hourly rate limit.
+- **Tests** — the suite grew to **151 tests across thirteen files**, adding
+  catalogue integrity (row count, unique slugs, compulsory source, plausible
+  macros, real portion units) and parser coverage (Hinglish numerals,
+  fractions, unit conversion, alias matching, unmatched dishes, clamping).
+
 ### Not yet
 
-Manual/text/voice logging and the real food seed with cited values (Phase 4),
-charts/notifications (Phase 5), RevenueCat/free-limit paywall (Phase 6), account
-deletion + export + Capacitor builds (Phase 7). Reference checks stay inert
-until Phase 4 imports real data, and the free-scan limit currently ends in a
-friendly message rather than a paywall, by design.
+Weight logs, 7/30-day charts, streaks and reminders (Phase 5), the
+RevenueCat/INR paywall and analytics (Phase 6), account export/deletion and the
+Capacitor Android build (Phase 7). The free-scan limit still ends in a friendly
+message rather than a paywall, by design.
 
 ### Google sign-in note
 
@@ -252,7 +297,7 @@ through the Freebuff integration.
 ```bash
 bun install                 # only if node_modules is missing
 bun convex dev --once       # regenerate Convex types after schema/function edits
-bun test                    # 129 unit tests (engine, units, diet, scan, quota, admin, Gemini)
+bun test                    # 151 unit tests (engine, units, diet, scan, quota, catalogue, parser, admin, Gemini)
 bun tsc -b --noEmit         # typecheck the frontend + Convex functions
 ```
 
@@ -293,6 +338,9 @@ host-managed `.env`.
 ### Helper scripts
 
 ```bash
+# Import/refresh the 303-dish catalogue (idempotent by slug)
+bunx convex run foods:seed
+
 # Validate a reference CSV before import (rejects any row without a source)
 bun scripts/import-reference.ts path/to/reference.csv
 
@@ -333,7 +381,7 @@ manual logging but never AI scans.
 
 ---
 
-## Verify Phases 1–3
+## Verify Phases 1–4
 
 1. Landing page: toggle light/dark; check pricing, the “Coming soon” labels on
    Pro, voice, 30-day charts and the 300+ dish catalogue, and the FAQ.
@@ -385,6 +433,17 @@ manual logging but never AI scans.
     Gemini key) → “Let’s try that again”, and the counter does not move.
 22. Turn off Wi-Fi, scan, then reconnect → the photo is queued on the device and
     “Retry upload” completes the scan.
+23. Open `/log` and type `2 roti, 1 katori dal tadka, 1 katori chawal` → three
+    dishes at 210 + 165 + 195 kcal, with 2 roti shown as 70 g. Save → Today
+    shows the meal and the ring moves.
+24. Type `ek plate chole bhature aur ek glass lassi` → both dishes parse, the
+    plate unit converts to grams, and the totals update.
+25. Type a dish the catalogue does not know → it appears as “not in the
+    catalogue” (never dropped); add it with the manual name + kcal row.
+26. Build a plate, name it “Sunday lunch”, tap **Save as usual**, then log it
+    from the saved-thalis list → it lands in Today and the use count rises.
+27. Open the food catalogue, search `paneer` → matching dishes list their
+    default portion and kcal/100 g; tapping one adds it to the plate.
 
 ---
 
@@ -398,7 +457,7 @@ profiles            one per user: onboarding answers, pace, saved step, diet, un
 goals               versioned plan snapshots (calories, macros, BMR, adjustment, pace)
 meals               denormalised totals, date_key, client_id (offline queue)
 meal_items          per-dish macros, portion units, confidence, flagged
-food_reference      global Indian food DB (per-100g, aliases, reference ranges)
+food_reference      global Indian food DB (303 seeded estimates; per-100g, aliases, ranges, caveat source)
 favorites           saved multi-item thalis (snapshot items)
 weight_logs         one row per weigh-in, date_key
 scans_usage         one row per AI scan: status, tokens, cost, latency
@@ -436,6 +495,8 @@ src/
     analyzeMeal.ts       analyze-meal action + today's quota query
     scanData.ts          internal queries/mutations for quota, cache, usage, refs
     meals.ts             forToday / save / remove (session-scoped)
+    foods.ts             catalogue query + idempotent `foods:seed` import
+    favorites.ts         saved thalis: list / save / remove / log
     lib/access.ts        auth + ownership helpers (RLS equivalent)
     lib/gemini.ts        Gemini client: prompt, timeout, retry, JSON mode
   lib/
@@ -448,7 +509,9 @@ src/
     scan-queue.ts        one-slot offline queue for photos
     meals.ts             meal slots, IST default slot, date labels
     onboarding.ts        step options, conversions, resume logic
-    *.test.ts            129 unit tests across eleven files
+    food-seed.ts         303 hand-written Indian dish estimates (per 100 g + portion + aliases)
+    text-log.ts          Hinglish parser and catalogue → plate maths
+    *.test.ts            151 unit tests across thirteen files
   components/
     brand-mark.tsx       clay thali logo
     theme-toggle.tsx     light/dark
@@ -464,6 +527,7 @@ src/
     Onboarding.tsx       eight-step plan wizard
     app/Today.tsx        live plan, ring, macro bars, meal list, delete
     app/Scan.tsx         capture → analyze → result → save
+    app/Log.tsx          text/voice/manual logging, catalogue, favourites
     app/Progress.tsx     Phase 5 preview
     app/Settings.tsx     profile, plan editor, privacy, roadmap
   index.css              clay tokens, palettes, utilities
@@ -487,8 +551,8 @@ app-level values stay in the host-managed `.env`.
 | 1 | Scaffold, clay theme, navigation, schema + access rules, auth | **Shipped** |
 | 2 | 8-screen onboarding, Mifflin–St Jeor plan, macro split, home dashboard | **Shipped** |
 | 3 | Camera scan, `analyze-meal` action, Gemini vision, quota/cache, result screen, meal log | **Shipped** |
-| 4 | Manual/text logging, 300+ Indian food seed, Hinglish parser, favourites | Next |
-| 5 | Weight log, 7/30-day charts, streaks, notifications | Planned |
+| 4 | Manual/text/voice logging, 303-dish Indian food seed, Hinglish parser, favourites | **Shipped** |
+| 5 | Weight log, 7/30-day charts, streaks, notifications | Next |
 | 6 | RevenueCat paywall, free-scan limits, analytics | Planned |
 | 7 | Settings completion, export, delete account, Capacitor Android AAB (iOS later), store checklist | Planned |
 

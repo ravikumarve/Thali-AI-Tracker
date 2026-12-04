@@ -324,8 +324,8 @@ export const analyze = action({
       };
     }
 
-    // Reference checks against food_reference (empty until Phase 4 imports
-    // real, cited data — with no rows, nothing is flagged).
+    // Reference checks against food_reference (Phase 4's hand-written, rounded
+    // catalogue — not dataset extracts; with no rows, nothing is flagged).
     const foods = await ctx.runQuery(internal.scanData.referenceFoods, {});
     const checked = applyReferenceChecks(parsed.result.items, foods);
     // Diet post-filter: the prompt asks nicely, this checks the reply. Flagged
