@@ -12,6 +12,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@auth/core": "^0.37.4",
     "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "@convex-dev/auth": "^0.0.90",
