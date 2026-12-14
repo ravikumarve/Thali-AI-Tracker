@@ -335,7 +335,7 @@ export default function Progress() {
           </div>
         </div>
 
-        {summary === undefined ? (
+        {!summary ? (
           <div className="flex h-52 items-center justify-center">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           </div>
@@ -377,7 +377,7 @@ export default function Progress() {
                     payload?.[0]?.payload?.label ?? ""
                   }
                 />
-                {summary.targetCalories ? (
+                {summary?.targetCalories ? (
                   <ReferenceLine
                     y={summary.targetCalories}
                     stroke="var(--primary)"
