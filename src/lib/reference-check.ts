@@ -18,6 +18,7 @@ export interface ReferenceFood {
   name: string;
   aliases: string[];
   per_100g: { calories: number };
+  default_portion?: { grams: number } | null;
   kcal_range?: { min: number; max: number } | null;
 }
 
@@ -57,10 +58,15 @@ export function findReferenceMatch(
   return null;
 }
 
-/** Expected kcal for a portion, from the range midpoint or per-100g value. */
+/** Expected kcal for a portion, scaled from the default-portion range or per-100g. */
 export function referenceCaloriesFor(food: ReferenceFood, grams: number): number {
   if (food.kcal_range) {
-    return (food.kcal_range.min + food.kcal_range.max) / 2;
+    const midpoint = (food.kcal_range.min + food.kcal_range.max) / 2;
+    const baseGrams = food.default_portion?.grams;
+    if (baseGrams && baseGrams > 0 && grams > 0) {
+      return (midpoint * grams) / baseGrams;
+    }
+    return midpoint;
   }
   return (food.per_100g.calories * grams) / 100;
 }

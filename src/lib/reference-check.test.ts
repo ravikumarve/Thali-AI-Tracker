@@ -74,6 +74,17 @@ describe("referenceCaloriesFor", () => {
     expect(referenceCaloriesFor(dalReference, 250)).toBe(180);
   });
 
+  it("scales the range midpoint when default_portion grams are provided", () => {
+    const bhatura: ReferenceFood = {
+      name: "Bhatura",
+      aliases: [],
+      per_100g: { calories: 390 },
+      default_portion: { grams: 80 },
+      kcal_range: { min: 280, max: 344 },
+    };
+    expect(referenceCaloriesFor(bhatura, 160)).toBe(624);
+  });
+
   it("scales per-100g calories to the portion", () => {
     expect(referenceCaloriesFor(paneerReference, 160)).toBeCloseTo(304, 5);
   });

@@ -129,6 +129,7 @@ export const referenceFoods = internalQuery({
       name: row.name,
       aliases: row.aliases,
       per_100g: { calories: row.per_100g.calories },
+      default_portion: { grams: row.default_portion.grams },
       kcal_range: row.kcal_range ?? null,
     }));
   },
