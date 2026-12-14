@@ -29,7 +29,6 @@ import {
   Pencil,
   Plus,
   Sparkles,
-  Trash2,
   X,
 } from "lucide-react";
 
@@ -73,6 +72,7 @@ function ItemCard({
   onSelect,
   onToggleEdit,
   onStep,
+  onApplyChip,
   onRemove,
   onChange,
 }: {
@@ -83,6 +83,7 @@ function ItemCard({
   onSelect: () => void;
   onToggleEdit: () => void;
   onStep: (direction: 1 | -1) => void;
+  onApplyChip: (chip: FixChipId) => void;
   onRemove: () => void;
   onChange: (patch: Partial<ScanItem>) => void;
 }) {
@@ -176,6 +177,27 @@ function ItemCard({
         <MacroPill label="F" value={item.fat_g} />
         <MacroPill label="Fibre" value={item.fiber_g} />
       </div>
+
+      {selected ? (
+        <div className="mt-3 border-t border-border/50 pt-2.5">
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+            Quick adjust
+          </p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {FIX_CHIPS.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => onApplyChip(chip.id)}
+                title={chip.hint}
+                className="clay-press clay-pill border border-border/70 bg-muted/80 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {item.reference_note ? (
         <p className="mt-2 rounded-xl bg-clay-butter/60 p-2 text-[11px] leading-4 text-clay-cocoa dark:text-foreground">
@@ -273,7 +295,6 @@ export function ScanResultView({
   const [newKcal, setNewKcal] = useState("");
 
   const totals = useMemo(() => sumMacros(items), [items]);
-  const selectedItem = items[selected];
 
   const replaceAt = (index: number, next: ScanItem) => {
     setItems((current) => current.map((item, i) => (i === index ? next : item)));
@@ -286,9 +307,10 @@ export function ScanResultView({
     setEditing((value) => (value === index ? null : value));
   };
 
-  const applyChip = (chip: FixChipId) => {
-    if (!selectedItem) return;
-    replaceAt(selected, applyFixChip(selectedItem, chip));
+  const applyChipAt = (index: number, chip: FixChipId) => {
+    const target = items[index];
+    if (!target) return;
+    replaceAt(index, applyFixChip(target, chip));
   };
 
   const addCurd = () => {
@@ -379,7 +401,7 @@ export function ScanResultView({
             </h2>
           </div>
           <p className="text-[11px] font-semibold text-muted-foreground">
-            Tap a dish, then use a Fix-it chip
+            Tap any dish for quick fixes
           </p>
         </div>
 
@@ -396,6 +418,7 @@ export function ScanResultView({
               onStep={(direction) =>
                 replaceAt(index, stepItemPortion(item, direction))
               }
+              onApplyChip={(chip) => applyChipAt(index, chip)}
               onRemove={() => removeAt(index)}
               onChange={(patch) => replaceAt(index, { ...item, ...patch })}
             />
@@ -407,45 +430,25 @@ export function ScanResultView({
           ) : null}
         </ul>
 
-        {/* Fix-it chips */}
+        {/* Plate actions */}
         <div className="mt-4">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-            Fix it — applies to {selectedItem?.name || "the selected dish"}
+            Missing something on the plate?
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {FIX_CHIPS.map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => applyChip(chip.id)}
-                title={chip.hint}
-                disabled={!selectedItem}
-                className="clay-press clay-pill bg-card px-3 py-1.5 text-xs font-bold shadow-[var(--clay-shadow-sm)] disabled:opacity-40"
-              >
-                {chip.label}
-              </button>
-            ))}
             <button
               type="button"
               onClick={addCurd}
-              className="clay-press clay-pill bg-card px-3 py-1.5 text-xs font-bold shadow-[var(--clay-shadow-sm)]"
+              className="clay-press clay-pill inline-flex items-center gap-1 border border-border/70 bg-muted/80 px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted"
             >
-              Add curd
+              <Plus className="size-3.5" /> Add curd
             </button>
             <button
               type="button"
               onClick={() => setAdding((value) => !value)}
-              className="clay-press clay-pill bg-card px-3 py-1.5 text-xs font-bold shadow-[var(--clay-shadow-sm)]"
+              className="clay-press clay-pill inline-flex items-center gap-1 border border-border/70 bg-muted/80 px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted"
             >
-              Add item
-            </button>
-            <button
-              type="button"
-              onClick={() => selectedItem && removeAt(selected)}
-              disabled={!selectedItem}
-              className="clay-press clay-pill inline-flex items-center gap-1 bg-card px-3 py-1.5 text-xs font-bold text-destructive shadow-[var(--clay-shadow-sm)] disabled:opacity-40"
-            >
-              <Trash2 className="size-3.5" /> Remove item
+              <Plus className="size-3.5" /> Add item
             </button>
           </div>
 

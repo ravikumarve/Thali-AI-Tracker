@@ -145,28 +145,33 @@ export const analyze = action({
       now,
     });
 
+    const mock = isMockMode();
     const dietType = setup.dietType;
     const cacheKey = scanCacheKey(args.image_hash, dietType, args.context);
-    const cachedJson = await ctx.runQuery(internal.scanData.cachedResult, {
-      cacheKey,
-    });
 
-    // Cached photos are free: no quota, no cost, no new usage row.
-    if (cachedJson) {
-      const cached = readCachedResult(cachedJson);
-      if (cached) {
-        return {
-          status: "ok",
-          result: cached,
-          cached: true,
-          quota,
-          image_id: null,
-          model: "cache",
-        };
+    // Mock mode skips cache reads so demo results never mask real scans.
+    if (!mock) {
+      const cachedJson = await ctx.runQuery(internal.scanData.cachedResult, {
+        cacheKey,
+      });
+
+      // Cached photos are free: no quota, no cost, no new usage row.
+      if (cachedJson) {
+        const cached = readCachedResult(cachedJson);
+        if (cached) {
+          return {
+            status: "ok",
+            result: cached,
+            cached: true,
+            quota,
+            image_id: null,
+            model: "cache",
+          };
+        }
       }
     }
 
-    if (!canScan(quota)) {
+    if (!mock && !canScan(quota)) {
       return {
         status: "quota_exceeded",
         quota,
@@ -213,7 +218,6 @@ export const analyze = action({
     }
 
     const mimeType = args.mime_type === "image/png" ? "image/png" : "image/jpeg";
-    const mock = isMockMode();
     const models = resolveModels({
       GEMINI_MODEL: process.env.GEMINI_MODEL,
       GEMINI_FALLBACK_MODEL: process.env.GEMINI_FALLBACK_MODEL,
@@ -341,30 +345,31 @@ export const analyze = action({
       PRICE_IN_PER_M: process.env.PRICE_IN_PER_M,
       PRICE_OUT_PER_M: process.env.PRICE_OUT_PER_M,
     });
-    await ctx.runMutation(internal.scanData.recordScan, {
-      userId,
-      status: "success",
-      imageHash: args.image_hash,
-      model: servedModel,
-      usedFallback,
-      promptTokens: promptTokens ?? undefined,
-      outputTokens: outputTokens ?? undefined,
-      costUsd: mock
-        ? 0
-        : (computeScanCostUsd({ promptTokens, outputTokens, prices }) ??
+    if (!mock) {
+      await ctx.runMutation(internal.scanData.recordScan, {
+        userId,
+        status: "success",
+        imageHash: args.image_hash,
+        model: servedModel,
+        usedFallback,
+        promptTokens: promptTokens ?? undefined,
+        outputTokens: outputTokens ?? undefined,
+        costUsd:
+          computeScanCostUsd({ promptTokens, outputTokens, prices }) ??
           estimateCostFromText({
             inputChars: args.image_base64.length,
             outputChars: rawText.length,
             prices,
-          })),
-      latencyMs,
-    });
+          }),
+        latencyMs,
+      });
 
-    await ctx.runMutation(internal.scanData.cacheResult, {
-      imageHash: args.image_hash,
-      cacheKey,
-      resultJson: JSON.stringify(result),
-    });
+      await ctx.runMutation(internal.scanData.cacheResult, {
+        imageHash: args.image_hash,
+        cacheKey,
+        resultJson: JSON.stringify(result),
+      });
+    }
 
     // DPDP: keep the photo only when the user explicitly opted in.
     let imageId: string | null = null;
@@ -385,11 +390,13 @@ export const analyze = action({
       status: "ok",
       result,
       cached: false,
-      quota: quotaState({
-        used: quota.used + 1,
-        isPro: quota.isPro,
-        now: Date.now(),
-      }),
+      quota: mock
+        ? quota
+        : quotaState({
+            used: quota.used + 1,
+            isPro: quota.isPro,
+            now: Date.now(),
+          }),
       image_id: imageId,
       model: servedModel,
     };

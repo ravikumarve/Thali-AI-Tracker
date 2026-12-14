@@ -16,6 +16,33 @@ export const emailOtp = Email({
     return generateRandomString(random, alphabet, 6);
   },
   async sendVerificationRequest({ identifier: email, token }) {
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    if (resendKey) {
+      const from =
+        process.env.RESEND_FROM_EMAIL?.trim() || "Thali AI <onboarding@resend.dev>";
+      try {
+        await axios.post(
+          "https://api.resend.com/emails",
+          {
+            from,
+            to: [email],
+            subject: `${token} is your Thali AI sign-in code`,
+            text: `Your Thali AI verification code is ${token}. It expires in 15 minutes.`,
+            html: `<p>Your Thali AI verification code is <strong>${token}</strong>.</p><p>It expires in 15 minutes.</p>`,
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${resendKey}`,
+              "Content-Type": "application/json",
+            },
+          },
+        );
+        return;
+      } catch (error) {
+        throw freebuffEmailOtpError(error);
+      }
+    }
+
     try {
       await axios.post(
         freebuffEmailOtpUrl(),
