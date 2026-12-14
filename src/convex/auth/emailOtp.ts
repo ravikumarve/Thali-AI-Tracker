@@ -1,5 +1,4 @@
 import { Email } from "@convex-dev/auth/providers/Email";
-import axios from "axios";
 import { RandomReader, generateRandomString } from "@oslojs/crypto/random";
 
 export const emailOtp = Email({
@@ -20,37 +19,40 @@ export const emailOtp = Email({
     if (resendKey) {
       const from =
         process.env.RESEND_FROM_EMAIL?.trim() || "Thali AI <onboarding@resend.dev>";
-      try {
-        await axios.post(
-          "https://api.resend.com/emails",
-          {
-            from,
-            to: [email],
-            subject: `${token} is your Thali AI sign-in code`,
-            text: `Your Thali AI verification code is ${token}. It expires in 15 minutes.`,
-            html: `<p>Your Thali AI verification code is <strong>${token}</strong>.</p><p>It expires in 15 minutes.</p>`,
-          },
-          {
-            headers: {
-              Authorization: `Bearer ${resendKey}`,
-              "Content-Type": "application/json",
-            },
-          },
-        );
-        return;
-      } catch (error) {
-        throw freebuffEmailOtpError(error);
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from,
+          to: [email],
+          subject: `${token} is your Thali AI sign-in code`,
+          text: `Your Thali AI verification code is ${token}. It expires in 15 minutes.`,
+          html: `<p>Your Thali AI verification code is <strong>${token}</strong>.</p><p>It expires in 15 minutes.</p>`,
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.text().catch(() => "")).slice(0, 300);
+        console.error("Resend emailOtp failed:", res.status, body);
+        throw new Error(`Could not send the sign-in code (HTTP ${res.status})`);
       }
+      return;
     }
 
-    try {
-      await axios.post(
-        freebuffEmailOtpUrl(),
-        { to: email, otp: token },
-        { headers: freebuffEmailOtpHeaders() },
-      );
-    } catch (error) {
-      throw freebuffEmailOtpError(error);
+    const res = await fetch(freebuffEmailOtpUrl(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...freebuffEmailOtpHeaders(),
+      },
+      body: JSON.stringify({ to: email, otp: token }),
+    });
+    if (!res.ok) {
+      const body = (await res.text().catch(() => "")).slice(0, 300);
+      console.error("Freebuff emailOtp failed:", res.status, body);
+      throw new Error(`Could not send the sign-in code (HTTP ${res.status})`);
     }
   },
 });
@@ -69,24 +71,8 @@ function freebuffEmailOtpHeaders(): Record<string, string> {
   const key = process.env.VLY_INTEGRATION_KEY;
   if (!key) {
     throw new Error(
-      "VLY_INTEGRATION_KEY is not set on this Convex deployment, so email sign-in cannot send codes.",
+      "Neither RESEND_API_KEY nor VLY_INTEGRATION_KEY is set on this Convex deployment, so email sign-in cannot send codes.",
     );
   }
   return { Authorization: `Bearer ${key}` };
-}
-
-// Never stringify the whole request error: it carries the request headers.
-function freebuffEmailOtpError(error: unknown): Error {
-  const response = (
-    error as { response?: { status?: number; data?: { error?: unknown } } }
-  )?.response;
-  if (response) {
-    const detail =
-      typeof response.data?.error === "string" ? `: ${response.data.error}` : "";
-    return new Error(
-      `Could not send the sign-in code (HTTP ${response.status})${detail}`,
-    );
-  }
-  const message = error instanceof Error ? error.message : String(error);
-  return new Error(`Could not send the sign-in code: ${message}`);
 }
