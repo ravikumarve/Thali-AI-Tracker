@@ -109,6 +109,11 @@ export const paceValidator = v.union(
   v.literal("steady"),
 );
 
+export const reminderFrequencyValidator = v.union(
+  v.literal("daily"),
+  v.literal("weekly"),
+);
+
 // --- reusable object shapes -----------------------------------------
 
 export const macrosValidator = v.object({
@@ -181,6 +186,10 @@ const schema = defineSchema(
       consent_at: v.optional(v.number()),
       /** DPDP: only keep meal photos when the user explicitly opts in. */
       store_meal_images: v.optional(v.boolean()),
+      /** Opt-in weigh-in & meal logging reminders. */
+      reminder_enabled: v.optional(v.boolean()),
+      reminder_frequency: v.optional(reminderFrequencyValidator),
+      reminder_hour: v.optional(v.number()),
       createdAt: v.number(),
       updatedAt: v.number(),
     }).index("by_userId", ["userId"]),

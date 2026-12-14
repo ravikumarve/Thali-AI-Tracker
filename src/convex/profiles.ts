@@ -17,6 +17,7 @@ import {
   goalValidator,
   languageValidator,
   paceValidator,
+  reminderFrequencyValidator,
   sexValidator,
   unitSystemValidator,
 } from "./schema";
@@ -197,10 +198,17 @@ export const updatePreferences = mutation({
     language: v.optional(languageValidator),
     unit_system: v.optional(unitSystemValidator),
     store_meal_images: v.optional(v.boolean()),
+    reminder_enabled: v.optional(v.boolean()),
+    reminder_frequency: v.optional(reminderFrequencyValidator),
+    reminder_hour: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const profile = await ensureProfileDoc(ctx, userId);
+    const clampedHour =
+      args.reminder_hour !== undefined && Number.isFinite(args.reminder_hour)
+        ? Math.min(23, Math.max(0, Math.round(args.reminder_hour)))
+        : undefined;
     await ctx.db.patch(profile._id, {
       ...(args.language !== undefined ? { language: args.language } : {}),
       ...(args.unit_system !== undefined
@@ -209,6 +217,13 @@ export const updatePreferences = mutation({
       ...(args.store_meal_images !== undefined
         ? { store_meal_images: args.store_meal_images }
         : {}),
+      ...(args.reminder_enabled !== undefined
+        ? { reminder_enabled: args.reminder_enabled }
+        : {}),
+      ...(args.reminder_frequency !== undefined
+        ? { reminder_frequency: args.reminder_frequency }
+        : {}),
+      ...(clampedHour !== undefined ? { reminder_hour: clampedHour } : {}),
       updatedAt: Date.now(),
     });
     return null;
