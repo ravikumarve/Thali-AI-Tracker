@@ -13,9 +13,7 @@ import { useMutation, useQuery } from "convex/react";
 import { format, isSameDay, subDays } from "date-fns";
 import { motion } from "framer-motion";
 import {
-  ArrowRight,
   Camera,
-  Flame,
   Loader2,
   Plus,
   Sparkles,
@@ -183,14 +181,14 @@ export default function Today() {
       />
 
       {/* Date strip */}
-      <div className="no-scrollbar -mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1">
+      <div className="mb-5 grid grid-cols-7 gap-1.5 sm:flex sm:gap-2">
         {days.map((day_) => {
           const isToday = isSameDay(day_, new Date());
           return (
             <div
               key={day_.toISOString()}
               className={cn(
-                "clay-press flex min-w-[3.4rem] flex-col items-center gap-0.5 rounded-2xl px-3 py-2",
+                "clay-press flex min-w-0 flex-col items-center gap-0.5 rounded-2xl px-1 py-2 sm:min-w-[3.4rem] sm:px-3",
                 isToday
                   ? "bg-primary text-primary-foreground shadow-[var(--clay-shadow-sm)]"
                   : "bg-card text-muted-foreground shadow-[var(--clay-shadow-sm)]",
@@ -409,62 +407,6 @@ export default function Today() {
           </div>
         </motion.section>
       </div>
-
-      {/* What's next */}
-      <section className="clay mt-5 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-              Shipping in order
-            </p>
-            <h2 className="mt-1 font-display text-xl font-extrabold">
-              What lands next
-            </h2>
-          </div>
-          <span className="clay-pill inline-flex items-center gap-1.5 bg-clay-rose px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-clay-cocoa dark:text-foreground">
-            <Flame className="size-3.5" />
-            Phases 1–4 done
-          </span>
-        </div>
-
-        <ol className="mt-4 grid gap-3 sm:grid-cols-3">
-          {[
-            {
-              phase: 5,
-              title: "Progress",
-              body: "Weight trends, 7 and 30-day charts, streaks and weekly reminders.",
-            },
-            {
-              phase: 6,
-              title: "Thali Pro",
-              body: "RevenueCat billing in INR, unlimited scans and the paywall after onboarding.",
-            },
-            {
-              phase: 7,
-              title: "Ship it",
-              body: "Account export and deletion, Capacitor Android build, store checklist.",
-            },
-          ].map((item) => (
-            <li key={item.phase} className="clay-inset rounded-2xl p-4">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                Phase {item.phase}
-              </p>
-              <p className="mt-1 font-display text-sm font-bold">{item.title}</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                {item.body}
-              </p>
-            </li>
-          ))}
-        </ol>
-
-        <Link
-          to="/settings"
-          className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-primary-ink hover:underline"
-        >
-          Recalculate or change your plan in settings
-          <ArrowRight className="size-4" />
-        </Link>
-      </section>
 
       <p className="mt-5 text-center text-[11px] leading-5 text-muted-foreground">
         Thali AI gives estimates for general wellness only. It is not medical

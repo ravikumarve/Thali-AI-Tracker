@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/app/app-shell";
-import { PageHeader, PhaseChip } from "@/components/app/page-header";
+import { PageHeader } from "@/components/app/page-header";
 import { api } from "@/convex/_generated/api";
 import { useAuth } from "@/hooks/use-auth";
 import { weightUnitLabel } from "@/lib/units";
@@ -25,8 +25,7 @@ export default function Progress() {
       <PageHeader
         eyebrow="Trends, not guilt"
         title="Progress"
-        description="Weight logs, 7/30-day charts and your logging streak arrive in Phase 5."
-        action={<PhaseChip phase={5} />}
+        description="Weight logs, 7/30-day charts and your logging streak are coming soon."
       />
 
       <div className="grid gap-5 md:grid-cols-3">
@@ -124,8 +123,8 @@ export default function Progress() {
             Weigh-in reminders
           </h2>
           <p className="mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-            Weekly nudges, streak celebrations and a Sunday summary are part of
-            Phase 5. Notifications stay optional and can be turned off.
+            Weekly nudges, streak celebrations and a Sunday summary are coming
+            soon. Notifications stay optional and can be turned off.
           </p>
         </div>
         <span className="clay-pill self-start bg-clay-lavender px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-clay-cocoa">

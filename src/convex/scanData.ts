@@ -23,10 +23,20 @@ export const currentUserId = internalQuery({
 });
 
 /**
- * A guest (anonymous) account has `isAnonymous: true` and no email. Guests keep
- * every non-AI part of the app; photo scans require an email so that AI spend
- * can't be multiplied by minting new anonymous accounts.
+ * A guest (anonymous) account has `isAnonymous: true` and no email.
+ * Temporary: guest scans are allowed while Resend email OTP is being wired.
+ * Set `REQUIRE_EMAIL_FOR_SCANS=true` (or restore the unconditional check) once
+ * email verification is active in production.
  */
+function isGuestBlockedFromScans(
+  user: { isAnonymous?: boolean; email?: string } | null,
+): boolean {
+  const requireEmail =
+    (process.env.REQUIRE_EMAIL_FOR_SCANS ?? "").trim().toLowerCase() === "true";
+  if (!requireEmail) return false;
+  return user?.isAnonymous === true || !user?.email;
+}
+
 export const setupFor = internalQuery({
   args: { userId: v.id("users") },
   handler: async (ctx, { userId }) => {
@@ -41,7 +51,7 @@ export const setupFor = internalQuery({
       dietType: profile?.diet_type ?? "non_vegetarian",
       storeMealImages: profile?.store_meal_images === true,
       isPro: await hasActivePro(ctx, userId),
-      isGuest: user?.isAnonymous === true || !user?.email,
+      isGuest: isGuestBlockedFromScans(user),
       // DPDP: no photo is analysed before consent is recorded for this version.
       consentVersion: profile?.consent_version ?? null,
       hasConsent: Boolean(profile?.consent_at),
@@ -65,7 +75,7 @@ export const quotaFor = internalQuery({
       used,
       isPro: await hasActivePro(ctx, userId),
       now,
-      isGuest: user?.isAnonymous === true || !user?.email,
+      isGuest: isGuestBlockedFromScans(user),
     });
   },
 });

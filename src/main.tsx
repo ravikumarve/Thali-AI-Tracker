@@ -2,6 +2,7 @@ import '@vly-ai/integrations';
 import { Toaster } from "@/components/ui/sonner";
 import { RequireAuth } from "@/components/RequireAuth";
 import { RequireOnboarding } from "@/components/require-onboarding";
+import { Capacitor } from "@capacitor/core";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
@@ -135,7 +136,16 @@ createRoot(document.getElementById("root")!).render(
             <RouteSyncer />
             <Suspense fallback={<RouteLoading />}>
               <Routes>
-                <Route path="/" element={<Landing />} />
+                <Route
+                  path="/"
+                  element={
+                    Capacitor.isNativePlatform() ? (
+                      <Navigate to="/today" replace />
+                    ) : (
+                      <Landing />
+                    )
+                  }
+                />
                 <Route
                   path="/auth"
                   element={<AuthPage redirectAfterAuth="/today" />}

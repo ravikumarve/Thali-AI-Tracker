@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/app/app-shell";
-import { PageHeader, PhaseChip } from "@/components/app/page-header";
+import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
@@ -36,7 +36,6 @@ import { format } from "date-fns";
 import { motion } from "framer-motion";
 import {
   BadgeCheck,
-  Check,
   CircleUser,
   CreditCard,
   Database,
@@ -63,16 +62,6 @@ const THEMES = [
   { value: "dark", label: "Dark", icon: Moon },
   { value: "system", label: "System", icon: Monitor },
 ] as const;
-
-const ROADMAP = [
-  { phase: 1, title: "Foundation", detail: "Clay theme, navigation, data model, auth" },
-  { phase: 2, title: "Onboarding", detail: "Safety-guarded plan, diet filters, real dashboard targets" },
-  { phase: 3, title: "AI scan", detail: "Camera, Gemini action, result + Fix-it chips" },
-  { phase: 4, title: "Food database", detail: "300+ Indian dishes, Hinglish parsing, favourites" },
-  { phase: 5, title: "Progress", detail: "Weight log, 7/30-day charts, streaks, reminders" },
-  { phase: 6, title: "Paywall", detail: "RevenueCat, free limits, INR pricing, analytics" },
-  { phase: 7, title: "Ship", detail: "Privacy tools, deletion, Capacitor Android AAB (iOS later), store listing" },
-];
 
 function ChoicePill({
   active,
@@ -416,8 +405,7 @@ export default function Settings() {
       <PageHeader
         eyebrow="Your account"
         title="Settings"
-        description="Profile, plan, privacy and what ships next. Changes save to your account instantly."
-        action={<PhaseChip phase={3} />}
+        description="Profile, plan and privacy preferences. Changes save to your account instantly."
       />
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -975,7 +963,7 @@ export default function Settings() {
               <p>
                 <strong className="text-foreground">Your rights:</strong>{" "}
                 access, correction, export and erasure. Export and in-app
-                deletion ship in Phase 7; until then, this summary and the
+                deletion are coming soon; until then, this summary and the
                 consent record apply.
               </p>
             </div>
@@ -1001,14 +989,14 @@ export default function Settings() {
               description={
                 profile?.email ??
                 user?.email ??
-                "Guest account — photo scans stay locked until you add an email"
+                "Guest account (temporary scan access enabled)"
               }
             />
             {hasEmail ? null : (
               <Row
                 icon={<Mail className="size-4" />}
                 title="Add your email"
-                description="Guests can log meals by hand. One six-digit code unlocks AI photo scans, resets across devices and subscription support."
+                description="Link an email to sync across devices and back up your food log."
               >
                 <Button asChild size="sm" variant="secondary" className="h-8">
                   <Link to="/auth?returnTo=%2Fsettings&upgrade=1">Add email</Link>
@@ -1029,10 +1017,10 @@ export default function Settings() {
             <Row
               icon={<CreditCard className="size-4" />}
               title="Manage subscription"
-              description="RevenueCat paywall, INR pricing and restore purchases arrive in Phase 6."
+              description="Thali Pro plans, INR pricing and restore purchases."
             >
               <span className="clay-pill bg-muted px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                Phase 6
+                Coming soon
               </span>
             </Row>
             <Row
@@ -1041,7 +1029,7 @@ export default function Settings() {
               description="One-tap JSON export of meals, weights and profile."
             >
               <span className="clay-pill bg-muted px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                Phase 7
+                Coming soon
               </span>
             </Row>
             <Row
@@ -1050,7 +1038,7 @@ export default function Settings() {
               description="Permanent erasure across every table, as required by the DPDP Act."
             >
               <span className="clay-pill bg-muted px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                Phase 7
+                Coming soon
               </span>
             </Row>
           </div>
@@ -1065,75 +1053,6 @@ export default function Settings() {
           </Button>
         </motion.section>
       </div>
-
-      {/* Roadmap */}
-      <section className="clay mt-5 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-              Delivery plan
-            </p>
-            <h2 className="mt-1 font-display text-xl font-extrabold">
-              Seven phases, one thali at a time
-            </h2>
-          </div>
-          <span className="clay-pill bg-clay-mint px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-clay-cocoa">
-            Phases 1–2 shipped
-          </span>
-        </div>
-
-        <ol className="mt-4 grid gap-2 sm:grid-cols-2">
-          {ROADMAP.map((item) => {
-            const done = item.phase <= 2;
-            return (
-              <li
-                key={item.phase}
-                className={cn(
-                  "flex items-start gap-3 rounded-2xl p-3",
-                  done ? "bg-clay-mint/45" : "bg-muted/50",
-                )}
-              >
-                <span
-                  className={cn(
-                    "mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-[10px] font-extrabold",
-                    done
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-background/70 text-muted-foreground shadow-[var(--clay-shadow-inset)]",
-                  )}
-                >
-                  {done ? <Check className="size-3.5" /> : item.phase}
-                </span>
-                <div>
-                  <p
-                    className={cn(
-                      "text-sm font-bold",
-                      done ? "text-clay-cocoa" : undefined,
-                    )}
-                  >
-                    {item.title}{" "}
-                    <span
-                      className={cn(
-                        "text-[10px] font-bold uppercase tracking-wider",
-                        done ? "text-clay-cocoa/70" : "text-muted-foreground",
-                      )}
-                    >
-                      · Phase {item.phase}
-                    </span>
-                  </p>
-                  <p
-                    className={cn(
-                      "mt-0.5 text-xs leading-5",
-                      done ? "text-clay-cocoa/80" : "text-muted-foreground",
-                    )}
-                  >
-                    {item.detail}
-                  </p>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
     </AppShell>
   );
 }

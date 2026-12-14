@@ -8,6 +8,7 @@ import {
   InputOTPSlot,
 } from "@/components/ui/input-otp";
 import { useAuth } from "@/hooks/use-auth";
+import { Capacitor } from "@capacitor/core";
 import {
   ArrowRight,
   Check,
@@ -371,11 +372,13 @@ Opening Thali AI…
             </div>
           </div>
 
-          <p className="mt-4 text-center text-xs text-muted-foreground">
-            <Link to="/" className="font-semibold hover:text-foreground">
-              ← Back to home
-            </Link>
-          </p>
+          {Capacitor.isNativePlatform() ? null : (
+            <p className="mt-4 text-center text-xs text-muted-foreground">
+              <Link to="/" className="font-semibold hover:text-foreground">
+                ← Back to home
+              </Link>
+            </p>
+          )}
         </section>
       </div>
     </div>

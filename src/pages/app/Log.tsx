@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/app/app-shell";
-import { PageHeader, PhaseChip } from "@/components/app/page-header";
+import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
@@ -375,7 +375,6 @@ export default function Log() {
         eyebrow={`Text · voice · catalogue${firstName ? ` · ${firstName}` : ""}`}
         title="Log a meal"
         description="Type it how you'd say it — “2 roti, 1 katori dal” — or pick from the Indian food catalogue. No AI call, no scan limit."
-        action={<PhaseChip phase={4} />}
       />
 
       <div className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">

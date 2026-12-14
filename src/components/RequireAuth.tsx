@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
+import { Capacitor } from "@capacitor/core";
 import { Loader2, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
@@ -25,7 +26,7 @@ export function RequireAuth({
   children,
   title = "Sign in to continue",
   description = "This page is only available to signed-in users.",
-  redirectImmediately = false,
+  redirectImmediately = Capacitor.isNativePlatform(),
 }: {
   children: ReactNode;
   /** Headline on the blocked screen. */

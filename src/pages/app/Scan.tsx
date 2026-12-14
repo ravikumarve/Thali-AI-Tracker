@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/app/app-shell";
-import { PageHeader, PhaseChip } from "@/components/app/page-header";
+import { PageHeader } from "@/components/app/page-header";
 import { ScanResultView } from "@/components/scan/scan-result";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
@@ -379,7 +379,6 @@ export default function Scan() {
         eyebrow="Photo · one hand"
         title="Scan your thali"
         description="Photograph the plate. Every dish comes back with Indian portions, calories and macros you can fix before saving."
-        action={<PhaseChip phase={3} />}
       />
 
       {stage === "result" && active ? (
@@ -615,8 +614,8 @@ export default function Scan() {
               </>
             )}                {stage === "capture" ? (
                   <p className="mt-3 text-center text-[11px] leading-5 text-muted-foreground">
-                    Camera blocked? Use “From gallery” — browser permissions can
-                    be changed any time in your site settings.
+                    Camera blocked? Use “From gallery” — or enable camera access
+                    in your device settings.
                   </p>
                 ) : null}
 
@@ -756,7 +755,7 @@ export default function Scan() {
               <ul className="mt-2 space-y-1.5 text-xs leading-5 text-muted-foreground">
                 <li>· Photos are compressed to 1024 px on your phone.</li>
                 <li>· Analysed on our server; deleted straight after.</li>
-                <li>· No API keys live in the app bundle.</li>
+                <li>· Photos only upload after you tap Analyze.</li>
                 <li>· Camera access is only used for the photo you take.</li>
               </ul>
               <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-5 text-muted-foreground">
