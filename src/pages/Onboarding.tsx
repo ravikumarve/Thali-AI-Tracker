@@ -935,6 +935,7 @@ export default function Onboarding() {
             <Button
               type="button"
               variant="ghost"
+              data-onboarding-back
               onClick={goBack}
               disabled={stepIndex === 0 || busy}
               className={stepIndex === 0 ? "invisible" : undefined}

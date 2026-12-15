@@ -1,6 +1,7 @@
 import '@vly-ai/integrations';
 import { Toaster } from "@/components/ui/sonner";
 import { RequireAuth } from "@/components/RequireAuth";
+import { NativeBackHandler } from "@/components/native-back-handler";
 import { RequireOnboarding } from "@/components/require-onboarding";
 import { Capacitor } from "@capacitor/core";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
@@ -133,6 +134,7 @@ createRoot(document.getElementById("root")!).render(
         </ToolbarErrorBoundary>
         <ConvexAuthProvider client={convex}>
           <BrowserRouter>
+            <NativeBackHandler />
             <RouteSyncer />
             <Suspense fallback={<RouteLoading />}>
               <Routes>
