@@ -1,3 +1,4 @@
+import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { action, internalMutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -138,7 +139,7 @@ export const syncFromRevenueCat = action({
       }
     | { synced: true; is_active: boolean }
   > => {
-    const userId = await getOptionalUserId(ctx);
+    const userId = await getAuthUserId(ctx);
     if (userId === null) {
       return { synced: false as const, reason: "unauthenticated" as const };
     }
