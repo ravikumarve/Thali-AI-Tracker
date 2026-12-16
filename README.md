@@ -4,7 +4,7 @@
 macros per dish, measured in katori, roti, ladle and plate — with Indian
 diets, Hinglish input and INR pricing.
 
-This repository currently contains **Phases 1 to 4** of the seven-phase build.
+This repository currently contains **Phases 1 to 5** of the seven-phase build, plus the **Capacitor Android APK** pipeline (GitHub Actions) and a **Cloudflare Workers** web preview.
 
 ---
 
@@ -20,10 +20,11 @@ a web app (Vite + React 19 + Convex), so Phase 1 is delivered as a
 | Supabase Auth/Postgres/RLS | Convex Auth + Convex DB + function-level access control | Convex is the managed backend in this environment |
 | Supabase Edge Function (`analyze-meal`) | Convex action in `src/convex/analyzeMeal.ts` | Same guarantee: the Gemini key lives server-side only |
 | RevenueCat SDK | RevenueCat integration + server entitlement mirror (Phase 6) | Play Store billing needs the native shell |
-| Native app build | Capacitor in Phase 7: Android AAB first, iOS later | Capacitor wraps the same web bundle, so there is no separate native codebase |
+| Native app build | Capacitor 7 (`android/`) + GitHub Actions debug APK CI live; signed AAB in Phase 7 | Capacitor wraps the same `dist/` web bundle, so there is no separate native codebase |
+| Web preview | Cloudflare Workers Static Assets (`wrangler.jsonc`) | Serves the Vite SPA cleanly via `not_found_handling: "single-page-application"` |
 
 Everything product-facing — flows, data model, AI pipeline, India-specific
-rules, Claymorphism design — carries over. Phases 3–7 build on this foundation.
+rules, Claymorphism design — carries over. Phases 6–7 finish monetisation and store release on this foundation.
 
 **Claymorphism theme:** plush rounded surfaces (`.clay`, `.clay-lg`,
 `.clay-inset`, `.clay-pill`, `.clay-press`), matte peach and saffron pigments,
@@ -133,21 +134,20 @@ tokens live in `src/index.css`.
   photo re-analysed for the same diet is free and instant.
 - **Reference checks** (`src/lib/reference-check.ts`) — matches an item name
   against `food_reference` names and Hinglish aliases (exact, then contained
-  alias) and flags anything more than 35% away from the row's range midpoint or
-  per-100g expectation. **The table ships empty in Phase 3** and the mechanism
-  is inert until Phase 4 adds the hand-written catalogue (rounded estimates,
-  not extracts from IFCT/USDA); `scripts/import-reference.ts` validates an
-  external CSV and refuses any row without a `source`.
+  alias), scales the single-serving `kcal_range` midpoint by `grams / default_portion.grams`
+  (falling back to per-100g calories), and flags anything more than 35% away.
+  `scripts/import-reference.ts` validates an external CSV and refuses any row without a `source`.
 - **`MOCK_AI`** — set to `true` and the action returns a realistic fixed thali
   (through the same parse → clamp → reference pipeline) without calling Gemini;
-  quota, caching and saving still behave normally. It is off on the dev
-  deployment, which now uses the real key.
+  mock scans skip `scans_usage` and `scan_cache` so demo tests never burn real
+  daily quota or mask live scans.
 - **Result screen** (`src/components/scan/scan-result.tsx`) — per-dish cards with
   portion steppers in the native unit (0.5 katori, whole roti), macros that
   scale with the portion, High/Medium/Check confidence labels, reference notes,
-  Fix-it chips (Less oil, Extra ghee, Bigger katori, Smaller katori), Add curd,
-  Add item, Remove item, and per-item value editing. All chip maths lives in one
-  documented file: `src/lib/meal-adjustments.ts`.
+  inline **Quick adjust** chips (`Less oil`, `Extra ghee`, `Bigger katori`,
+  `Smaller katori`) inside whichever dish card is tapped, plus `Add curd`,
+  `Add item`, item removal, and per-item value editing. All chip maths lives in
+  `src/lib/meal-adjustments.ts`.
 - **Saving** — meal type selector, then `meals.save`. Totals are recomputed on
   the server, the date key is IST, and `client_id` makes retries idempotent.
 - **Daily log** — Today reads `meals.forToday`: the ring, macro bars, per-meal
@@ -168,12 +168,10 @@ tokens live in `src/index.css`.
 
 ### Scan hardening — abuse, spend and reliability
 
-- **Guests can’t scan.** AI scans require an email account (`users.isAnonymous`
-  is false and an email exists). Guests keep onboarding, the plan, Today and
-  Settings, and see an “Add your email” card on `/scan` plus an entry in
-  Settings. One anonymous account can be created per browser profile for free,
-  so leaving scans open to guests would mean unlimited model spend; the check
-  runs on the server (`status: "account_required"`), not just in the UI.
+- **Guests scan gate (`REQUIRE_EMAIL_FOR_SCANS`).** Production deployments can
+  require an email account (`users.isAnonymous` is false and an email exists) by
+  setting `REQUIRE_EMAIL_FOR_SCANS=true` in Convex (`status: "account_required"`).
+  By default, guest scanning is temporarily unlocked for quick APK testing.
 - **Global daily ceiling.** `GLOBAL_DAILY_SCAN_CAP` (default **200**) bounds
   model calls for the whole deployment, counted per IST day from `scans_usage`.
   When it is reached the action returns `status: "budget_reached"` with a
@@ -274,10 +272,83 @@ tokens live in `src/index.css`.
 
 ### Not yet
 
-Weight logs, 7/30-day charts, streaks and reminders (Phase 5), the
-RevenueCat/INR paywall and analytics (Phase 6), account export/deletion and the
-Capacitor Android build (Phase 7). The free-scan limit still ends in a friendly
-message rather than a paywall, by design.
+The RevenueCat/INR paywall and analytics (Phase 6), account export/deletion and
+signed Play Store AAB release checklist (Phase 7). The free-scan limit still ends
+in a friendly message rather than a paywall, by design.
+
+---
+
+## Phase 5 — progress, weight logs, streaks and reminders (delivered)
+
+- **Progress engine** (`src/lib/progress.ts`) — pure IST-aligned helpers with
+  unit tests in `src/lib/progress.test.ts`:
+  - `summarizeCaloriesWindow` — builds dense 7-day / 30-day calorie & macro
+    series and averages across logged days only.
+  - `computeStreaks` — counts consecutive IST logging days (kept alive through
+    yesterday before today's first meal) plus best streak.
+  - `summarizeWeightTrend` — chronological weigh-in series, net change, and
+    delta from `target_weight_kg`.
+- **Convex backend** (`src/convex/progress.ts`, `src/convex/profiles.ts`) —
+  session-scoped `progress.summary` query, `progress.logWeight` mutation
+  (validates `35–300 kg`, upserts one row per IST date in `weight_logs`, and
+  syncs today's `profiles.weight_kg`), `progress.removeWeight` (ownership-checked
+  via `getOwnedDoc`), and reminder preferences stored on `profiles`.
+- **Charts & weigh-in UI** (`src/pages/app/Progress.tsx`) — top stat cards
+  (current/best streak, latest weight & delta, 7/30-day average kcal), interactive
+  7-day / 30-day Recharts `BarChart` with target reference line and average macro
+  pills, Recharts `LineChart` weight trend with goal line, unit-aware (`kg`/`lb`)
+  quick weigh-in form, and recent weigh-ins list with delete.
+- **Opt-in local reminders** (`src/lib/reminders.ts`) — uses
+  `@capacitor/local-notifications` (`POST_NOTIFICATIONS` declared in
+  `AndroidManifest.xml`) to schedule repeating daily or weekly (Sunday)
+  reminders at 8:00 AM or 8:00 PM on native Android, while saving preferences
+  gracefully on web browsers.
+
+---
+
+## Mobile APK & Web Preview
+
+### Capacitor Android & GitHub Actions APK CI
+
+- **Config & native shell:** `capacitor.config.ts` (`appId: "com.thaliai.app"`,
+  `appName: "Thali AI"`, `webDir: "dist"`), `android/` project (`compileSdk 35`,
+  `targetSdk 35`, `CAMERA` and `POST_NOTIFICATIONS` permissions).
+- **Native UX:**
+  - `Capacitor.isNativePlatform()` routes `/` straight to `/today` (and `/auth`
+    when signed out), hides `"← Back to home"`, and docks the mobile bottom nav.
+  - `src/components/native-back-handler.tsx` (`@capacitor/app`) intercepts
+    Android's hardware Back button and edge-swipe gestures to close dialogs,
+    step back in onboarding/history, return to `/today` from secondary tabs, and
+    minimize only from `/today` or `/auth`.
+- **Cloud APK build:** `.github/workflows/android-apk.yml` runs on pushes to
+  `main` or manual `workflow_dispatch`: installs npm dependencies (`npm ci`),
+  deploys Convex + generates `src/convex/_generated/` (`npx convex deploy`),
+  seeds `foods:seed`, builds `dist/` (`npm run build`), syncs Capacitor, compiles
+  `app-debug.apk` with Gradle, and uploads the **`thali-ai-debug-apk`** artifact.
+- **Required GitHub Settings (`Settings → Secrets and variables → Actions`):**
+  - Secret: `CONVEX_DEPLOY_KEY` (needs `deployment:deploy` and `deployment:functions:runInternalMutations`)
+  - Variables: `VITE_CONVEX_URL` (`https://<deployment>.convex.cloud`), `VITE_ALLOW_GUEST` (`true` for dev testing, `false` for email-only)
+
+### Standalone Convex & Resend Email OTP
+
+When deploying outside Freebuff on a standalone Convex project:
+- `src/convex/auth/emailOtp.ts` sends 6-digit verification codes using native
+  `fetch` via **Resend** when `RESEND_API_KEY` is set (with optional
+  `RESEND_FROM_EMAIL`, defaulting to `Thali AI <onboarding@resend.dev>`), falling
+  back to `VLY_INTEGRATION_KEY` if present.
+- Required Convex **Environment Variables** (set in Convex Dashboard, never in git):
+  - `JWT_PRIVATE_KEY` and `JWKS` (RS256 keypair for `@convex-dev/auth`)
+  - `SITE_URL` (e.g. `https://localhost` for Capacitor Android)
+  - `VLY_CONVEX_AUTH_ISSUER` (e.g. `https://freebuff.com`)
+  - `GEMINI_API_KEY` (or `MOCK_AI=true` for demo scans)
+  - `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (for email OTP)
+  - `REQUIRE_EMAIL_FOR_SCANS` (`true` to restrict `/scan` to email accounts)
+
+### Cloudflare Workers Web Preview
+
+- Configured in `wrangler.jsonc` (`name: "thaliai"`, `assets.directory: "./dist"`,
+  `not_found_handling: "single-page-application"`, observability & traces enabled).
+- Deploy the built `dist/` bundle with `npx wrangler deploy`.
 
 ### Google sign-in note
 
@@ -497,6 +568,7 @@ src/
     meals.ts             forToday / save / remove (session-scoped)
     foods.ts             catalogue query + idempotent `foods:seed` import
     favorites.ts         saved thalis: list / save / remove / log
+    progress.ts          7/30-day progress summary, weight logs (upsert/remove)
     lib/access.ts        auth + ownership helpers (RLS equivalent)
     lib/gemini.ts        Gemini client: prompt, timeout, retry, JSON mode
   lib/
@@ -504,33 +576,41 @@ src/
     scan.ts              scan contract, zod parsing, clamping, confidence
     meal-adjustments.ts  portion steps, scaling and every Fix-it chip
     quota.ts             IST day key, free-scan quota, cache keys
-    reference-check.ts   name/alias matching + 35% deviation flag
+    reference-check.ts   name/alias matching, scaled kcal check + 35% flag
     image.ts             compress to 1024 px, strip EXIF, SHA-256
     scan-queue.ts        one-slot offline queue for photos
     meals.ts             meal slots, IST default slot, date labels
     onboarding.ts        step options, conversions, resume logic
     food-seed.ts         303 hand-written Indian dish estimates (per 100 g + portion + aliases)
     text-log.ts          Hinglish parser and catalogue → plate maths
-    *.test.ts            151 unit tests across thirteen files
+    progress.ts          7/30-day calorie/macro aggregation, streaks, weight trends
+    reminders.ts         Capacitor local notification scheduling (Android + web safe)
+    *.test.ts            unit tests across fourteen files
   components/
     brand-mark.tsx       clay thali logo
     theme-toggle.tsx     light/dark
-    app/app-shell.tsx    rail, mobile nav, header
-    app/page-header.tsx  page headings + phase chips
+    native-back-handler.tsx  Android back button / gesture navigation
+    app/app-shell.tsx    rail, mobile nav, docked bottom bar, header
+    app/page-header.tsx  page headings
     onboarding/          choice cards + plan reveal
-    scan/scan-result.tsx editable result: items, steppers, chips, save
+    scan/scan-result.tsx editable result: items, steppers, inline quick-adjust chips, save
     require-onboarding.tsx  onboarding gate
     ui/                  shadcn primitives, restyled for clay
   pages/
-    Landing.tsx          marketing page
+    Landing.tsx          marketing page (web only; skipped in native APK)
     Auth.tsx             email OTP + guest
     Onboarding.tsx       eight-step plan wizard
     app/Today.tsx        live plan, ring, macro bars, meal list, delete
     app/Scan.tsx         capture → analyze → result → save
     app/Log.tsx          text/voice/manual logging, catalogue, favourites
-    app/Progress.tsx     Phase 5 preview
-    app/Settings.tsx     profile, plan editor, privacy, roadmap
+    app/Progress.tsx     7/30-day charts, streaks, weigh-in log, reminders
+    app/Settings.tsx     profile, plan editor, privacy, account
   index.css              clay tokens, palettes, utilities
+android/                 Capacitor Android project (Gradle, AndroidManifest)
+.github/workflows/
+  android-apk.yml        CI: deploy Convex, seed foods, build web, build debug APK
+capacitor.config.ts      Capacitor appId/appName/webDir config
+wrangler.jsonc           Cloudflare Workers Static Assets config
 scripts/
   import-reference.ts    validates a food CSV; every row needs a source
   eval-scan.ts           per-photo + mean absolute error % against labels
@@ -552,9 +632,9 @@ app-level values stay in the host-managed `.env`.
 | 2 | 8-screen onboarding, Mifflin–St Jeor plan, macro split, home dashboard | **Shipped** |
 | 3 | Camera scan, `analyze-meal` action, Gemini vision, quota/cache, result screen, meal log | **Shipped** |
 | 4 | Manual/text/voice logging, 303-dish Indian food seed, Hinglish parser, favourites | **Shipped** |
-| 5 | Weight log, 7/30-day charts, streaks, notifications | Next |
-| 6 | RevenueCat paywall, free-scan limits, analytics | Planned |
-| 7 | Settings completion, export, delete account, Capacitor Android AAB (iOS later), store checklist | Planned |
+| 5 | Weight log, 7/30-day charts, streaks, notifications | **Shipped** |
+| 6 | RevenueCat paywall, free-scan limits, analytics | Next |
+| 7 | Settings completion (export, delete account), signed Android AAB (iOS later), store checklist *(debug APK CI already live)* | In progress |
 
 Each phase stops for review before the next one starts.
 
