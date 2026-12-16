@@ -58,17 +58,22 @@ export function findReferenceMatch(
   return null;
 }
 
-/** Expected kcal for a portion, scaled from the default-portion range or per-100g. */
+/**
+ * Expected kcal for a portion: scales the default-portion `kcal_range` midpoint
+ * by `grams / default_portion.grams`, falling back to `per_100g * grams / 100`.
+ * Returns 0 (skipping the flag) when neither usable metric is present.
+ */
 export function referenceCaloriesFor(food: ReferenceFood, grams: number): number {
-  if (food.kcal_range) {
+  if (!Number.isFinite(grams) || grams <= 0) return 0;
+  const baseGrams = food.default_portion?.grams;
+  if (food.kcal_range && baseGrams && baseGrams > 0) {
     const midpoint = (food.kcal_range.min + food.kcal_range.max) / 2;
-    const baseGrams = food.default_portion?.grams;
-    if (baseGrams && baseGrams > 0 && grams > 0) {
-      return (midpoint * grams) / baseGrams;
-    }
-    return midpoint;
+    return (midpoint * grams) / baseGrams;
   }
-  return (food.per_100g.calories * grams) / 100;
+  if (food.per_100g.calories > 0) {
+    return (food.per_100g.calories * grams) / 100;
+  }
+  return 0;
 }
 
 export interface ReferenceCheck {

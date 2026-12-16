@@ -14,6 +14,7 @@ const dalReference: ReferenceFood = {
   name: "Dal tadka",
   aliases: ["Dal", "Daal", "Dal fry"],
   per_100g: { calories: 95 },
+  default_portion: { grams: 180 },
   kcal_range: { min: 150, max: 210 },
 };
 
@@ -70,11 +71,12 @@ describe("findReferenceMatch", () => {
 });
 
 describe("referenceCaloriesFor", () => {
-  it("uses the range midpoint when the row has one", () => {
-    expect(referenceCaloriesFor(dalReference, 250)).toBe(180);
+  it("scales the range midpoint by grams / default_portion.grams", () => {
+    expect(referenceCaloriesFor(dalReference, 180)).toBe(180);
+    expect(referenceCaloriesFor(dalReference, 360)).toBe(360);
   });
 
-  it("scales the range midpoint when default_portion grams are provided", () => {
+  it("scales the range midpoint for multi-portion items", () => {
     const bhatura: ReferenceFood = {
       name: "Bhatura",
       aliases: [],
@@ -85,8 +87,29 @@ describe("referenceCaloriesFor", () => {
     expect(referenceCaloriesFor(bhatura, 160)).toBe(624);
   });
 
-  it("scales per-100g calories to the portion", () => {
+  it("falls back to per_100g when default_portion.grams is missing", () => {
+    const withoutDefault: ReferenceFood = {
+      name: "Dal tadka",
+      aliases: [],
+      per_100g: { calories: 95 },
+      kcal_range: { min: 150, max: 210 },
+    };
+    expect(referenceCaloriesFor(withoutDefault, 200)).toBe(190);
+  });
+
+  it("scales per-100g calories to the portion when kcal_range is null", () => {
     expect(referenceCaloriesFor(paneerReference, 160)).toBeCloseTo(304, 5);
+  });
+
+  it("returns 0 when both default_portion and per_100g calories are missing", () => {
+    const empty: ReferenceFood = {
+      name: "Mystery",
+      aliases: [],
+      per_100g: { calories: 0 },
+      kcal_range: { min: 150, max: 210 },
+    };
+    expect(referenceCaloriesFor(empty, 180)).toBe(0);
+    expect(checkItemAgainstReference(item(), empty).flagged).toBe(false);
   });
 });
 
