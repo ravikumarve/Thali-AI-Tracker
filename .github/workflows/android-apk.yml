@@ -60,6 +60,7 @@ jobs:
         env:
           VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL }}
           VITE_ALLOW_GUEST: ${{ vars.VITE_ALLOW_GUEST }}
+          VITE_REVENUECAT_ANDROID_KEY: ${{ vars.VITE_REVENUECAT_ANDROID_KEY }}
         run: npm run build
 
       - name: Sync Capacitor Android assets

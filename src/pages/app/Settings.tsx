@@ -1,9 +1,11 @@
 import { AppShell } from "@/components/app/app-shell";
 import { PageHeader } from "@/components/app/page-header";
+import { PaywallSheet } from "@/components/paywall-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
 import { useAuth } from "@/hooks/use-auth";
+import { subscriptionSummary } from "@/lib/billing";
 import {
   ACTIVITY_OPTIONS,
   DIET_OPTIONS,
@@ -125,13 +127,16 @@ export default function Settings() {
   const updatePreferences = useMutation(api.profiles.updatePreferences);
   const recordConsent = useMutation(api.profiles.recordConsent);
   const plan = useQuery(api.goals.active);
+  const subStatus = useQuery(api.subscriptions.status);
   const recalculatePlan = useMutation(api.goals.recalculate);
   const { theme, setTheme } = useTheme();
+  const subSummary = subscriptionSummary(subStatus);
 
   const [name, setName] = useState("");
   const [savingName, setSavingName] = useState(false);
   const [showPolicy, setShowPolicy] = useState(false);
   const [consentBusy, setConsentBusy] = useState(false);
+  const [paywallOpen, setPaywallOpen] = useState(false);
 
   const [goalDraft, setGoalDraft] = useState<Goal>("maintain");
   const [dietDraft, setDietDraft] = useState<DietType>("vegetarian");
@@ -1017,12 +1022,18 @@ export default function Settings() {
             ) : null}
             <Row
               icon={<CreditCard className="size-4" />}
-              title="Manage subscription"
-              description="Thali Pro plans, INR pricing and restore purchases."
+              title={`Manage subscription · ${subSummary.title}`}
+              description={subSummary.subtitle}
             >
-              <span className="clay-pill bg-muted px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                Coming soon
-              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant={subSummary.isActive ? "secondary" : "default"}
+                className="h-8"
+                onClick={() => setPaywallOpen(true)}
+              >
+                {subSummary.isActive ? "Manage" : "Upgrade"}
+              </Button>
             </Row>
             <Row
               icon={<Download className="size-4" />}
@@ -1054,6 +1065,12 @@ export default function Settings() {
           </Button>
         </motion.section>
       </div>
+
+      <PaywallSheet
+        open={paywallOpen}
+        onOpenChange={setPaywallOpen}
+        source="settings"
+      />
     </AppShell>
   );
 }

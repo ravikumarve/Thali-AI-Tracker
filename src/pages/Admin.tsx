@@ -80,9 +80,10 @@ export default function Admin() {
     );
   }
 
-  const { today, days, recent, prices, models } = usage;
+  const { today, days, recent, prices, models, subscriptions, funnel } = usage;
   const budgetPercent =
     today.cap > 0 ? Math.min((today.scans / today.cap) * 100, 100) : 100;
+  const conversions = funnel.trial_started + funnel.purchase_completed;
 
   return (
     <AppShell active="settings">
@@ -147,6 +148,34 @@ export default function Admin() {
           Set by GLOBAL_DAILY_SCAN_CAP. Per-user limits (three successful scans a
           day, 30 an hour) still apply on top of this.
         </p>
+      </section>
+
+      <section className="mt-5">
+        <h2 className="mb-3 font-display text-lg font-extrabold">
+          Subscriptions &amp; paywall funnel · last {usage.window_days} days
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Stat
+            label="Active Pro"
+            value={String(subscriptions.active_pro)}
+            hint={`${subscriptions.trial_count} trials · ${subscriptions.annual_count} annual · ${subscriptions.monthly_count} monthly`}
+          />
+          <Stat
+            label="Scan limit hits"
+            value={String(funnel.scan_limit_hit)}
+            hint="Users who hit 3 free scans"
+          />
+          <Stat
+            label="Paywall views"
+            value={String(funnel.paywall_viewed)}
+            hint={`${funnel.purchase_restored} restore attempts`}
+          />
+          <Stat
+            label="Trials &amp; purchases"
+            value={String(conversions)}
+            hint={`${funnel.conversion_pct}% of paywall views`}
+          />
+        </div>
       </section>
 
       <section className="clay mt-5 overflow-hidden">

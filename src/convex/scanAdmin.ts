@@ -1,6 +1,7 @@
 import { query } from "./_generated/server";
 import { getOptionalUserId } from "./lib/access";
 import { isAdminUser, parseAdminEmails } from "../lib/admin";
+import { PRO_ENTITLEMENT_ID, summarizeFunnelCounts } from "../lib/billing";
 import { istDateKey, nextIstMidnight } from "../lib/quota";
 import {
   globalBudgetState,
@@ -54,11 +55,34 @@ export const usage = query({
     const todayKey = istDateKey(now);
     const windowStart = now - WINDOW_DAYS * DAY_MS;
 
-    const rows = await ctx.db
-      .query("scans_usage")
-      .withIndex("by_created", (q) => q.gt("created_at", windowStart))
-      .order("desc")
-      .take(MAX_ROWS);
+    const [rows, subRows, eventRows] = await Promise.all([
+      ctx.db
+        .query("scans_usage")
+        .withIndex("by_created", (q) => q.gt("created_at", windowStart))
+        .order("desc")
+        .take(MAX_ROWS),
+      ctx.db.query("subscriptions_cache").take(MAX_ROWS),
+      ctx.db
+        .query("analytics_events")
+        .withIndex("by_created", (q) => q.gt("created_at", windowStart))
+        .take(MAX_ROWS),
+    ]);
+
+    const activeSubs = subRows.filter(
+      (sub) =>
+        sub.is_active &&
+        sub.entitlement === PRO_ENTITLEMENT_ID &&
+        (sub.expires_at === undefined || sub.expires_at > now),
+    );
+    const subscriptions = {
+      active_pro: activeSubs.length,
+      trial_count: activeSubs.filter((sub) => sub.is_trial === true).length,
+      annual_count: activeSubs.filter((sub) => sub.period_type === "annual")
+        .length,
+      monthly_count: activeSubs.filter((sub) => sub.period_type === "monthly")
+        .length,
+    };
+    const funnel = summarizeFunnelCounts(eventRows);
 
     const todayRows = rows.filter((row) => row.date_key === todayKey);
     const cap = resolveGlobalDailyCap(process.env.GLOBAL_DAILY_SCAN_CAP);
@@ -145,6 +169,8 @@ export const usage = query({
       })),
       prices,
       models,
+      subscriptions,
+      funnel,
       window_days: WINDOW_DAYS,
     };
   },

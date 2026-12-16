@@ -373,6 +373,19 @@ const schema = defineSchema(
       raw_payload: v.optional(v.string()),
       updated_at: v.number(),
     }).index("by_user", ["userId"]),
+
+    /** Lightweight conversion & paywall funnel telemetry (no PII or food photos). */
+    analytics_events: defineTable({
+      userId: v.optional(v.id("users")),
+      event: v.string(),
+      source: v.optional(v.string()),
+      plan_id: v.optional(v.string()),
+      meta_json: v.optional(v.string()),
+      created_at: v.number(),
+    })
+      .index("by_created", ["created_at"])
+      .index("by_event_created", ["event", "created_at"])
+      .index("by_user", ["userId"]),
   },
   {
     schemaValidation: false,

@@ -1,11 +1,13 @@
 import { AppShell } from "@/components/app/app-shell";
 import { PageHeader } from "@/components/app/page-header";
+import { PaywallSheet } from "@/components/paywall-sheet";
 import { ScanResultView } from "@/components/scan/scan-result";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { CONSENT_POINTS, hasCurrentConsent } from "@/lib/consent";
 import { prepareImage, type PreparedImage } from "@/lib/image";
+import { canScan } from "@/lib/quota";
 import {
   clearPendingScan,
   loadPendingScan,
@@ -24,6 +26,7 @@ import {
   Camera,
   CheckCircle2,
   CloudOff,
+  Crown,
   ImagePlus,
   Loader2,
   Lock,
@@ -96,8 +99,10 @@ export default function Scan() {
   const analyze = useAction(api.analyzeMeal.analyze);
   const saveMeal = useMutation(api.meals.save);
   const recordConsent = useMutation(api.profiles.recordConsent);
+  const trackEvent = useMutation(api.analytics.track);
   const navigate = useNavigate();
   const [consentBusy, setConsentBusy] = useState(false);
+  const [paywallOpen, setPaywallOpen] = useState(false);
 
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
@@ -189,6 +194,11 @@ export default function Scan() {
 
       if (response.status === "quota_exceeded") {
         setStage("capture");
+        void trackEvent({
+          event: "scan_limit_hit",
+          source: "scan_limit",
+        }).catch(() => {});
+        setPaywallOpen(true);
         setCaptureError({
           title: "Today's free scans are used up",
           body: response.message,
@@ -352,6 +362,7 @@ export default function Scan() {
   };
 
   const isGuest = quota?.requires_email === true;
+  const limitReached = Boolean(quota && !isGuest && !canScan(quota));
   // DPDP: a photo is not uploaded until consent is recorded for these terms.
   const consentOk = hasCurrentConsent(profile);
 
@@ -565,6 +576,33 @@ export default function Scan() {
                   <Link to="/today">Keep logging by hand</Link>
                 </Button>
               </div>
+            ) : limitReached ? (
+              <div className="rounded-[1.75rem] bg-[var(--clay-inset-bg)] p-6 text-center shadow-[var(--clay-shadow-inset)]">
+                <Crown className="mx-auto size-9 text-primary" />
+                <h2 className="mt-2 font-display text-lg font-extrabold">
+                  Today&apos;s 3 free scans are used up
+                </h2>
+                <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-muted-foreground">
+                  Free scans reset at midnight IST, or unlock unlimited AI scans
+                  with Thali Pro (3-day free trial).
+                </p>
+                <Button
+                  type="button"
+                  className="mt-4 w-full"
+                  onClick={() => {
+                    void trackEvent({
+                      event: "scan_limit_hit",
+                      source: "scan_limit",
+                    }).catch(() => {});
+                    setPaywallOpen(true);
+                  }}
+                >
+                  <Crown className="size-4" /> Unlock Thali Pro
+                </Button>
+                <Button asChild variant="secondary" className="mt-2 w-full">
+                  <Link to="/today">Log it manually</Link>
+                </Button>
+              </div>
             ) : (
               <>
                 <button
@@ -607,9 +645,18 @@ export default function Scan() {
                 </div>
 
                 {scansLeftCopy ? (
-                  <p className="mt-3 text-center text-[11px] font-semibold text-muted-foreground">
-                    {scansLeftCopy} · resets at midnight IST
-                  </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[11px] font-semibold text-muted-foreground">
+                    <span>{scansLeftCopy} · resets at midnight IST</span>
+                    {!quota?.unlimited ? (
+                      <button
+                        type="button"
+                        onClick={() => setPaywallOpen(true)}
+                        className="font-bold text-primary underline underline-offset-2"
+                      >
+                        Go Pro
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </>
             )}                {stage === "capture" ? (
@@ -772,6 +819,12 @@ export default function Scan() {
         AI estimate, not medical advice. Values move with recipe, oil and
         portion size.
       </p>
+
+      <PaywallSheet
+        open={paywallOpen}
+        onOpenChange={setPaywallOpen}
+        source="scan_limit"
+      />
     </AppShell>
   );
 }
